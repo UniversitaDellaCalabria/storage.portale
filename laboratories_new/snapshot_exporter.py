@@ -5,7 +5,7 @@ from functools import lru_cache
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, models
 
-from laboratories_new.models import LaboratorioDatiBase
+from laboratories_new.models import LaboratorioAttrezzature, LaboratorioDatiBase
 
 from addressbook.models import Personale
 from addressbook.utils import add_email_addresses
@@ -18,6 +18,16 @@ EXCLUDED_FIELDS = {"cod_fis", "taxpayer_id"}
 MAX_DEPTH = 2  # profondità di espansione delle FK in avanti
 FIELD_WHITELIST = {
     Personale: {"matricola", "id_ab", "nome", "cognome", "middle_name"},
+}
+# profondita' diversa da MAX_DEPTH per le righe di alcune tabelle figlie:
+# attrezzatura -> anagrafica -> fondo -> contesto del fondo
+CHILD_DEPTH = {
+    LaboratorioAttrezzature: 3,
+}
+# tabelle "nipoti" del laboratorio da esportare dentro la riga del padre:
+# {modello figlio: (nome della relazione inversa, ...)}
+NESTED_RELATIONS = {
+    LaboratorioAttrezzature: ("rischi",),
 }
 
 
@@ -65,15 +75,16 @@ def _manager(model):
 USER_MODEL = get_user_model()
 
 
-def _serialize(obj, depth=MAX_DEPTH):
-    """Dizionario con i campi concreti; le FK vengono espanse fino a `depth`."""
+def _serialize(obj, depth=MAX_DEPTH, skip=()):
+    """Dizionario con i campi concreti; le FK vengono espanse fino a `depth`.
+    skip: campi da non esportare (es. la FK verso la riga padre)."""
     if isinstance(obj, USER_MODEL):
         return {"id": obj.pk}
     data = {}
     missing = set(_missing_fields(type(obj)))
     allowed = FIELD_WHITELIST.get(type(obj))
     for f in obj._meta.concrete_fields:
-        if f.name in EXCLUDED_FIELDS or f.name in missing:
+        if f.name in EXCLUDED_FIELDS or f.name in missing or f.name in skip:
             continue
         if allowed is not None and f.name not in allowed:
             continue
@@ -115,12 +126,24 @@ def laboratory_full_dict(lab_id):
     # relazioni inverse (tabelle figlie che puntano al laboratorio)
     for rel in lab._meta.related_objects:
         accessor = rel.get_accessor_name()
-        qs = _manager(rel.related_model).filter(**{rel.field.name: lab})
+        model = rel.related_model
+        qs = _manager(model).filter(**{rel.field.name: lab}).order_by("pk")
+        depth = CHILD_DEPTH.get(model, MAX_DEPTH)
         if rel.one_to_many:
-            data[accessor] = [_serialize(o) for o in qs]
+            data[accessor] = [_serialize_child(o, depth) for o in qs]
         elif rel.one_to_one:
             o = qs.first()
-            data[accessor] = _serialize(o) if o else None
+            data[accessor] = _serialize_child(o, depth) if o else None
+    return data
+
+
+def _serialize_child(obj, depth):
+    """Riga di una tabella figlia, con le eventuali tabelle nipoti annidate."""
+    data = _serialize(obj, depth)
+    for name in NESTED_RELATIONS.get(type(obj), ()):
+        rel = obj._meta.get_field(name)
+        qs = _manager(rel.related_model).filter(**{rel.field.name: obj}).order_by("pk")
+        data[name] = [_serialize(o, skip=(rel.field.name,)) for o in qs]
     return data
 
 

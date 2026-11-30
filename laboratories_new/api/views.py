@@ -11,6 +11,7 @@ from api_docs import responses
 
 from rest_framework import mixins, viewsets
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
+from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
@@ -176,27 +177,25 @@ class LaboratoriesViewSet(
         return LaboratoriesSerializer if self.action == "list" else LaboratorySerializer
 
     def _visibility_query(self):
-        # Un laboratorio e' visibile se ha uno snapshot in corso, anche mentre e'
-        # da approvare (nelle tabelle in quel momento ha visibile=False).
+        # API pubblica: un laboratorio e' visibile solo se ha uno snapshot in
+        # corso (anche mentre e' da approvare: nelle tabelle in quel momento ha
+        # visibile=False), per qualsiasi utente. Senza snapshot non si vede.
         # I dati si leggono dallo snapshot; i filtri di ricerca restano sulle
         # tabelle.
-        # Nella gestione (?manage=1) si elencano solo i laboratori gestibili
-        # dall'utente: tutti per superuser/validatori, altrimenti quelli del
-        # suo dipartimento o di cui e' responsabile.
-        if self._can_see_all_hidden():
-            return Q()
-        managed_lab_ids = self._access()["managed_lab_ids"]
+        # Nella gestione (?manage=1) si elencano invece i laboratori gestibili
+        # dall'utente, anche senza snapshot (es. appena creati, da approvare):
+        # tutti per superuser/validatori, altrimenti quelli del suo
+        # dipartimento o di cui e' responsabile.
         if self._management_scope():
-            return Q(id__in=managed_lab_ids)
-        public = Q(id__in=published_lab_ids())
-        if managed_lab_ids:
-            return public | Q(id__in=managed_lab_ids)
-        return public
+            if self._can_see_all_hidden():
+                return Q()
+            return Q(id__in=self._access()["managed_lab_ids"])
+        return Q(id__in=published_lab_ids())
 
     def _snapshot_objs(self, lab_ids):
         """Oggetti da serializzare, letti dallo snapshot in corso.
         Fallback sulle tabelle per i laboratori senza snapshot (creati dopo lo
-        snapshot iniziale e non ancora approvati), visibili solo a chi li gestisce."""
+        snapshot iniziale e non ancora approvati), visibili solo nella gestione (?manage=1)."""
         snaps = current_snapshots(lab_ids)
         missing = [i for i in lab_ids if i not in snaps]
         live = {}
@@ -291,8 +290,8 @@ class LaboratoriesViewSet(
                 # snapshot in corso = versione visibile a tutti
                 obj = snapshot_to_obj(data, published=True)
                 return Response(self.get_serializer(obj).data)
-        # senza snapshot: mai approvato, visibile solo a chi vede i nascosti
-        return super().retrieve(request, *args, **kwargs)
+        # senza snapshot (mai approvato): non visibile, per nessun utente
+        raise NotFound()
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):

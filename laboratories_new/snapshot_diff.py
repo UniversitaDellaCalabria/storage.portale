@@ -18,6 +18,8 @@ from django.db import models
 from .management.utils import ROLE_SAFETY_MANAGER, ROLE_SCIENTIFIC_DIRECTOR
 from .models import (
     LaboratorioAffiliati,
+    LaboratorioAnagraficaAttrezzature,
+    LaboratorioAttrezzature,
     LaboratorioDatiBase,
     LaboratorioDatiErc1,
     LaboratorioDipartimenti,
@@ -47,6 +49,7 @@ SECTIONS = {
     "services": ("laboratorioservizi_set", LaboratorioServizi),
     "affiliates": ("laboratorioaffiliati_set", LaboratorioAffiliati),
     "responsibles": ("laboratorioresponsabile_set", LaboratorioResponsabile),
+    "equipment": ("laboratorioattrezzature_set", LaboratorioAttrezzature),
 }
 
 
@@ -93,12 +96,59 @@ def _changed_fields(model, obj, snap):
     l'oggetto e la sua riga di snapshot. I campi assenti nello snapshot
     (colonne mancanti al momento dell'export) non si confrontano.
     """
+    if model is LaboratorioAttrezzature:
+        return _equipment_changed_fields(obj, snap)
     changed = {}
     for f in model._meta.concrete_fields:
         if f.name in IGNORED_FIELDS or f.name not in snap:
             continue
         if not _same(_current_value(obj, f), _snapshot_value(f, snap[f.name])):
             changed[f.name] = _field_display(f, snap[f.name])
+    return changed
+
+
+def _risk_label(row):
+    return _get(row, "tipo_rischio", "tipo_rischio_it") or "-"
+
+
+def _equipment_changed_fields(obj, snap):
+    """
+    Un'attrezzatura e' la riga di LABORATORIO_ATTREZZATURE piu' la sua scheda
+    (anagrafica) e i rischi: si confrontano tutte e tre. I campi della scheda
+    hanno nomi diversi da quelli della riga, quindi stanno nello stesso dict.
+    """
+    # la FK verso la scheda non si confronta: conta il contenuto della scheda
+    # (che puo' essere stata sostituita da una copia, vedi la gestione)
+    changed = {}
+    for f in LaboratorioAttrezzature._meta.concrete_fields:
+        if (
+            f.name in IGNORED_FIELDS
+            or f.name == "anagrafica_attrezzature"
+            or f.name not in snap
+        ):
+            continue
+        if not _same(_current_value(obj, f), _snapshot_value(f, snap[f.name])):
+            changed[f.name] = _field_display(f, snap[f.name])
+
+    item = obj.anagrafica_attrezzature
+    snap_item = snap.get("anagrafica_attrezzature")
+    if item is not None and isinstance(snap_item, dict):
+        changed.update(
+            _changed_fields(LaboratorioAnagraficaAttrezzature, item, snap_item)
+        )
+
+    if "rischi" in snap:
+        published = snap.get("rischi") or []
+        published_ids = sorted(
+            _get(r, "tipo_rischio", "id") or r.get("tipo_rischio")
+            for r in published
+            if isinstance(r, dict)
+        )
+        current_ids = sorted(obj.rischi.values_list("tipo_rischio_id", flat=True))
+        if published_ids != current_ids:
+            changed["rischi"] = (
+                ", ".join(sorted(_risk_label(r) for r in published)) or None
+            )
     return changed
 
 
@@ -148,6 +198,10 @@ def _location_label(row):
     return " - ".join(p for p in parts if p) or "-"
 
 
+def _equipment_label(row):
+    return _get(row, "anagrafica_attrezzature", "descrizione_it") or "-"
+
+
 def _service_label(row):
     return _get(row, "laboratorio_anagrafica_servizi", "nome_servizio_it") or "-"
 
@@ -169,6 +223,16 @@ def _published_row(section, row):
             "piano": row.get("piano"),
             "sede_principale": row.get("sede_principale"),
             "note": row.get("note"),
+        }
+    if section == "equipment":
+        item = row.get("anagrafica_attrezzature") or {}
+        detail = [
+            " ".join(x for x in (item.get("marca"), item.get("modello")) if x),
+            _location_label(row.get("anagrafica_ubicazione") or {}),
+        ]
+        return {
+            "label": _equipment_label(row),
+            "detail": ", ".join(d for d in detail if d and d != "-"),
         }
     if section == "services":
         start, end = _date(row.get("data_inizio")), _date(row.get("data_fine"))

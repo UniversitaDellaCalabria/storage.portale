@@ -182,6 +182,34 @@ class LaboratoryCommonMixin:
         return self._people(getattr(obj, "personale_tecnico", []), obj, tech=True)
 
 
+class EquipmentFundSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_null=True)
+    context = serializers.CharField(allow_null=True)
+
+
+@extend_schema_serializer(component_name="LaboratoryEquipmentNew")
+class EquipmentSerializer(serializers.Serializer):
+    """Solo per la documentazione OpenAPI di LaboratorySerializer.equipment."""
+
+    id = serializers.IntegerField()
+    description = serializers.CharField(allow_null=True)
+    brand = serializers.CharField(allow_null=True)
+    model = serializers.CharField(allow_null=True)
+    serialNumber = serializers.CharField(allow_null=True)
+    acquisitionYear = serializers.IntegerField(allow_null=True)
+    inventoryNumber = serializers.IntegerField(allow_null=True)
+    positionInLab = serializers.CharField(allow_null=True)
+    safetyDevice = serializers.BooleanField(allow_null=True)
+    value = serializers.DecimalField(max_digits=20, decimal_places=2, allow_null=True)
+    fund = EquipmentFundSerializer(allow_null=True)
+    building = serializers.CharField(allow_null=True)
+    floor = serializers.CharField(allow_null=True)
+    note = serializers.CharField(allow_null=True)
+    startDate = serializers.DateField(allow_null=True)
+    endDate = serializers.DateField(allow_null=True)
+    risks = serializers.ListField(child=serializers.CharField())
+
+
 @extend_schema_serializer(component_name="LaboratoryNew", examples=examples.LABORATORY_SERIALIZER_EXAMPLE)
 class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
     id = serializers.IntegerField()
@@ -217,8 +245,58 @@ class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
     def get_completionReferentName(self, obj):
         return None
 
+    @extend_schema_field(EquipmentSerializer(many=True))
     def get_equipment(self, obj):
-        return None
+        """Attrezzature in corso (data_fine non passata) del laboratorio."""
+        lang = self._lang()
+        today = date.today()
+        out = []
+        for a in getattr(obj, "attrezzature", None) or []:
+            if not is_still_valid(a, today):
+                continue
+            item = a.anagrafica_attrezzature
+            if not item:
+                continue
+            fund = item.laboratorio_fondo
+            context = fund.laboratorio_contesto_fondo if fund else None
+            place = a.anagrafica_ubicazione
+            out.append(
+                {
+                    "id": a.id,
+                    "description": _tr(lang, item.descrizione_it, item.descrizione_en),
+                    "brand": item.marca,
+                    "model": item.modello,
+                    "serialNumber": item.serial_number,
+                    "acquisitionYear": item.anno_acquisizione,
+                    "inventoryNumber": item.numero_inventario,
+                    "positionInLab": item.localizzazione_in_lab,
+                    "safetyDevice": item.flag_presidio_sicurezza,
+                    "value": str(item.valore) if item.valore is not None else None,
+                    "fund": (
+                        {
+                            "name": _tr(lang, fund.nome_fondo_it, fund.nome_fondo_en),
+                            "context": (
+                                _tr(lang, context.descrizione_it, context.descrizione_en)
+                                if context
+                                else None
+                            ),
+                        }
+                        if fund
+                        else None
+                    ),
+                    "building": place.edificio if place else None,
+                    "floor": place.piano if place else None,
+                    "note": a.note,
+                    "startDate": a.data_inizio,
+                    "endDate": a.data_fine,
+                    "risks": [
+                        _tr(lang, r.tipo_rischio.tipo_rischio_it, r.tipo_rischio.tipo_rischio_en)
+                        for r in a.rischi or []
+                        if r.tipo_rischio
+                    ],
+                }
+            )
+        return out
 
     def get_URL(self, obj):
         return None

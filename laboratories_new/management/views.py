@@ -27,6 +27,9 @@ from .utils import (
 )
 from laboratories_new.models import (
     LaboratorioAffiliati,
+    LaboratorioAnagraficaAttrezzature,
+    LaboratorioAttrezzature,
+    LaboratorioAttrezzatureRischi,
     LaboratorioDatiErc1,
     LaboratorioDipartimenti,
     LaboratorioResponsabile,
@@ -66,6 +69,8 @@ from .decorators import (
 from .forms import (
     LaboratorioAffiliatiForm,
     LaboratorioAltriDipartimentiForm,
+    LaboratorioAnagraficaAttrezzatureForm,
+    LaboratorioAttrezzatureForm,
     LaboratorioDatiBaseForm,
     LaboratorioDatiBaseSafetyManagerForm,
     LaboratorioDatiBaseScientificDirectorChoosenPersonForm,
@@ -212,14 +217,19 @@ _SECTION_FORMS = {
     "locations": LaboratorioUbicazioneForm,
     "services": LaboratorioServiziForm,
     "affiliates": LaboratorioAffiliatiForm,
+    # un'attrezzatura e' assegnazione + scheda: due form
+    "equipment": (LaboratorioAttrezzatureForm, LaboratorioAnagraficaAttrezzatureForm),
 }
 
 
 def _field_label(section, name):
-    form_cls = _SECTION_FORMS.get(section)
-    field = form_cls.base_fields.get(name) if form_cls else None
-    if field is not None and field.label:
-        return field.label
+    form_classes = _SECTION_FORMS.get(section) or ()
+    if not isinstance(form_classes, tuple):
+        form_classes = (form_classes,)
+    for form_cls in form_classes:
+        field = form_cls.base_fields.get(name)
+        if field is not None and field.label:
+            return field.label
     if section == "researches_erc1" and name == "ricerca_erc1":
         return _("ERC Classification")
     return name.replace("_", " ").capitalize()
@@ -244,11 +254,11 @@ def _pending_snapshot(laboratory):
     return current_snapshots([laboratory.pk]).get(laboratory.pk)
 
 
-def _annotate_form_with_row(form, laboratory, section, obj):
+def _annotate_form_with_row(form, laboratory, section, obj, extra_forms=()):
     """
     Confronta la riga `obj` con quella pubblicata e annota i campi del form
-    modificati (field.pending_change). Ritorna lo stato della riga per il
-    template: None, {"state": "added"} o {"state": "changed", ...}.
+    (e di extra_forms) modificati (field.pending_change). Ritorna lo stato
+    della riga per il template: None, {"state": "added"} o {"state": "changed", ...}.
     """
     data = _pending_snapshot(laboratory)
     if data is None:
@@ -261,8 +271,9 @@ def _annotate_form_with_row(form, laboratory, section, obj):
     change = row_pending_change(data, section, obj)
     if change and change["state"] == "changed":
         for name, value in change["fields"].items():
-            if name in form.fields:
-                form.fields[name].pending_change = {"published": value}
+            for f in (form, *extra_forms):
+                if name in f.fields:
+                    f.fields[name].pending_change = {"published": value}
     return change
 
 
@@ -311,6 +322,7 @@ def _pending_changes(
     locations,
     services,
     affiliates,
+    equipment,
     reserved_roles,
     scientific_director,
     safety_manager,
@@ -336,6 +348,7 @@ def _pending_changes(
             "locations": locations,
             "services": services,
             "affiliates": affiliates,
+            "equipment": equipment,
         },
     )
 
@@ -373,6 +386,7 @@ def _pending_changes(
     _mark(locations, "locations", lambda o: o.pk, _obj_set)
     _mark(services, "services", lambda o: o.pk, _obj_set)
     _mark(affiliates, "affiliates", lambda o: o.pk, _obj_set)
+    _mark(equipment, "equipment", lambda o: o.pk, _obj_set)
     _mark(researches_erc1, "researches_erc1", lambda r: r["id"], _dict_set)
 
     # personale tolto: diviso come nella pagina (ricerca / tecnico); i titolari
@@ -396,6 +410,7 @@ def _pending_changes(
         "researches_erc1_removed": diff["researches_erc1"]["removed"],
         "locations_removed": diff["locations"]["removed"],
         "services_removed": diff["services"]["removed"],
+        "equipment_removed": diff["equipment"]["removed"],
         "research_staff_removed": research_staff_removed,
         "technicians_removed": technicians_removed,
         "scientific_director": _holder_change(
@@ -454,6 +469,16 @@ def laboratory(
     affiliates = LaboratorioAffiliati.objects.filter(
         laboratorio_dati_base=laboratory_id
     ).select_related("matricola_personale", "laboratorio_ruolo").defer(*_PERSONALE_DEFER)
+    # LaboratorioAttrezzature
+    equipment = (
+        LaboratorioAttrezzature.objects.filter(laboratorio_dati_base=laboratory_id)
+        .select_related(
+            "anagrafica_attrezzature__laboratorio_fondo__laboratorio_contesto_fondo",
+            "anagrafica_ubicazione",
+        )
+        .prefetch_related("rischi__tipo_rischio")
+        .order_by("anagrafica_attrezzature__descrizione_it", "id")
+    )
 
     reserved_roles = {ROLE_SCIENTIFIC_DIRECTOR[0], ROLE_SAFETY_MANAGER[0]}
     research_staff = [
@@ -527,6 +552,7 @@ def laboratory(
     locations = list(locations)
     services = list(services)
     affiliates = list(affiliates)
+    equipment = list(equipment)
     scientific_director = _current_role_holder(laboratory, ROLE_SCIENTIFIC_DIRECTOR[0])
     safety_manager = _current_role_holder(laboratory, ROLE_SAFETY_MANAGER[0])
 
@@ -543,6 +569,7 @@ def laboratory(
             locations=locations,
             services=services,
             affiliates=affiliates,
+            equipment=equipment,
             reserved_roles=reserved_roles,
             scientific_director=scientific_director,
             safety_manager=safety_manager,
@@ -564,6 +591,7 @@ def laboratory(
             "safety_manager": safety_manager,
             "research_staff": research_staff,
             "technicians": technicians,
+            "equipment": equipment,
             "status": laboratory_status(laboratory),
             "approval_requested": approval_requested(laboratory),
             # ha uno snapshot in corso, cioe' una versione visibile all'esterno
@@ -1140,7 +1168,17 @@ def laboratory_delete(
             delete_logo_on_commit(name)
         # LaboratorioSnapshot non ha FK verso il laboratorio: va ripulito a mano
         LaboratorioSnapshot.objects.filter(laboratorio_id=laboratory.pk).delete()
+        # schede delle attrezzature: restano orfane dopo la cascata sulle
+        # assegnazioni, si cancellano quelle non usate da altri laboratori
+        item_ids = list(
+            LaboratorioAttrezzature.objects.filter(
+                laboratorio_dati_base=laboratory, anagrafica_attrezzature__isnull=False
+            ).values_list("anagrafica_attrezzature_id", flat=True)
+        )
         laboratory.delete()
+        LaboratorioAnagraficaAttrezzature.objects.filter(
+            pk__in=item_ids, assegnazioni__isnull=True
+        ).delete()
 
     messages.add_message(
         request, messages.SUCCESS, _("Laboratory removed successfully")
@@ -1548,6 +1586,221 @@ def laboratory_locations_delete(
     )
 
     messages.add_message(request, messages.SUCCESS, _("Location removed successfully"))
+    return _redirect_to_laboratory(laboratory_id)
+
+
+def _equipment_breadcrumbs(laboratory, label, url):
+    return {
+        reverse("generics:dashboard"): _("Dashboard"),
+        reverse("laboratories_new:management:laboratories"): _("Laboratories"),
+        reverse(
+            "laboratories_new:management:laboratory-edit",
+            kwargs={"laboratory_id": laboratory.pk},
+        ): laboratory.nome_laboratorio,
+        url: label,
+    }
+
+
+def _save_equipment(request, laboratory, equipment_form, item_form):
+    """
+    Salva scheda (anagrafica), assegnazione e rischi dell'attrezzatura.
+    Va chiamata dentro edit_laboratory: il laboratorio torna da approvare.
+    """
+    today = datetime.date.today()
+
+    item = item_form.save(commit=False)
+    item.dt_mod = today
+    item.id_user_mod = request.user
+    item.save()
+
+    equipment = equipment_form.save(commit=False)
+    equipment.laboratorio_dati_base = laboratory
+    equipment.anagrafica_attrezzature = item
+    equipment.dt_mod = today
+    equipment.id_user_mod = request.user
+    equipment.save()
+
+    selected = {r.pk for r in equipment_form.cleaned_data.get("rischi") or []}
+    current = set(equipment.rischi.values_list("tipo_rischio_id", flat=True))
+    equipment.rischi.exclude(tipo_rischio_id__in=selected).delete()
+    LaboratorioAttrezzatureRischi.objects.bulk_create(
+        [
+            LaboratorioAttrezzatureRischi(
+                laboratorio_attrezzature=equipment,
+                tipo_rischio_id=risk_id,
+                id_user_mod=request.user,
+                dt_mod=timezone.now(),
+            )
+            for risk_id in sorted(selected - current)
+        ]
+    )
+    return equipment
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+def laboratory_equipment_edit(
+    request,
+    data_id,
+    laboratory_id,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
+):
+    equipment = get_object_or_404(
+        LaboratorioAttrezzature, pk=data_id, laboratorio_dati_base=laboratory
+    )
+    item = equipment.anagrafica_attrezzature
+    equipment_form = LaboratorioAttrezzatureForm(
+        instance=equipment, laboratory=laboratory
+    )
+    item_form = LaboratorioAnagraficaAttrezzatureForm(instance=item)
+
+    if request.POST:
+        if not _can_write(request, laboratory, my_offices):
+            return custom_message(request, _("Permission denied"))
+
+        equipment_form = LaboratorioAttrezzatureForm(
+            instance=equipment, laboratory=laboratory, data=request.POST
+        )
+        item_form = LaboratorioAnagraficaAttrezzatureForm(
+            instance=item, data=request.POST
+        )
+        if equipment_form.is_valid() and item_form.is_valid():
+            with edit_laboratory(request, laboratory):
+                _save_equipment(request, laboratory, equipment_form, item_form)
+
+            log_action(
+                user=request.user,
+                obj=laboratory,
+                flag=CHANGE,
+                msg=_("Edited laboratory equipment"),
+            )
+            messages.add_message(
+                request, messages.SUCCESS, _("Equipment edited successfully")
+            )
+            return _redirect_to_laboratory(laboratory_id)
+
+        else:  # pragma: no cover
+            _show_form_errors(request, equipment_form, item_form)
+
+    return render(
+        request,
+        "laboratories_new/laboratory_unique_form.html",
+        {
+            "breadcrumbs": _equipment_breadcrumbs(
+                laboratory,
+                _("Equipment"),
+                reverse(
+                    "laboratories_new:management:laboratory-equipment-edit",
+                    kwargs={"laboratory_id": laboratory_id, "data_id": data_id},
+                ),
+            ),
+            "forms": (item_form, equipment_form),
+            "item_label": _("Equipment"),
+            "edit": 1,
+            "laboratory": laboratory,
+            "pending_row": _annotate_form_with_row(
+                equipment_form,
+                laboratory,
+                "equipment",
+                equipment,
+                extra_forms=(item_form,),
+            ),
+            "user_roles": _get_user_roles(
+                request, laboratory, my_offices, is_validator
+            ),
+        },
+    )
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_equipment_new(
+    request, laboratory_id, laboratory=None, my_offices=None, is_validator=False
+):
+    equipment_form = LaboratorioAttrezzatureForm(laboratory=laboratory)
+    item_form = LaboratorioAnagraficaAttrezzatureForm()
+    if request.POST:
+        equipment_form = LaboratorioAttrezzatureForm(
+            laboratory=laboratory, data=request.POST
+        )
+        item_form = LaboratorioAnagraficaAttrezzatureForm(data=request.POST)
+        if equipment_form.is_valid() and item_form.is_valid():
+            with edit_laboratory(request, laboratory):
+                _save_equipment(request, laboratory, equipment_form, item_form)
+
+            log_action(
+                user=request.user,
+                obj=laboratory,
+                flag=CHANGE,
+                msg=_("Added laboratory equipment"),
+            )
+            messages.add_message(
+                request, messages.SUCCESS, _("Equipment added successfully")
+            )
+            return _redirect_to_laboratory(laboratory_id)
+
+        else:  # pragma: no cover
+            _show_form_errors(request, equipment_form, item_form)
+
+    return render(
+        request,
+        "laboratories_new/laboratory_unique_form.html",
+        {
+            "breadcrumbs": _equipment_breadcrumbs(
+                laboratory,
+                _("Equipment"),
+                reverse(
+                    "laboratories_new:management:laboratory-equipment-new",
+                    kwargs={"laboratory_id": laboratory_id},
+                ),
+            ),
+            "forms": (item_form, equipment_form),
+            "laboratory": laboratory,
+            "item_label": _("Equipment"),
+            "edit": 0,
+            "user_roles": _get_user_roles(
+                request, laboratory, my_offices, is_validator
+            ),
+        },
+    )
+
+
+@login_required
+@require_POST
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_equipment_delete(
+    request,
+    laboratory_id,
+    data_id,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
+):
+    equipment = get_object_or_404(
+        LaboratorioAttrezzature, pk=data_id, laboratorio_dati_base=laboratory
+    )
+    item = equipment.anagrafica_attrezzature
+
+    with edit_laboratory(request, laboratory):
+        equipment.delete()  # i rischi vengono cancellati in cascata
+        # la scheda si cancella se non e' assegnata ad altri laboratori
+        if item is not None and not item.assegnazioni.exists():
+            item.delete()
+
+    log_action(
+        user=request.user, obj=laboratory, flag=CHANGE, msg=_("Deleted equipment")
+    )
+
+    messages.add_message(
+        request, messages.SUCCESS, _("Equipment removed successfully")
+    )
     return _redirect_to_laboratory(laboratory_id)
 
 

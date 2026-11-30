@@ -8,14 +8,17 @@ from django.utils.translation import gettext_lazy as _
 from generics.widgets import RicercaCRUDCKEditor5EmptyContentWidget
 from laboratories_new.models import (
     LaboratorioAffiliati,
+    LaboratorioAnagraficaAttrezzature,
     LaboratorioAnagraficaServizi,
     LaboratorioAnagraficaUbicazioni,
+    LaboratorioAttrezzature,
     LaboratorioDatiBase,
     LaboratorioDipartimenti,
     LaboratorioInfrastruttura,
     LaboratorioResponsabile,
     LaboratorioRuolo,
     LaboratorioServizi,
+    LaboratorioTipoRischio,
     LaboratorioUbicazione,
     TraiettorieS3,
 )
@@ -526,4 +529,112 @@ class LaboratorioInfrastrutturaForm(forms.ModelForm):
         widgets = {
             "descrizione_it": RicercaCRUDCKEditor5EmptyContentWidget(),
             "descrizione_en": RicercaCRUDCKEditor5EmptyContentWidget(),
+        }
+
+
+class LaboratorioAnagraficaAttrezzatureForm(forms.ModelForm):
+    """Scheda dell'attrezzatura (LABORATORIO_ANAGRAFICA_ATTREZZATURE)."""
+
+    # select con le opzioni esplicite: form_template.html costruisce le select
+    # da field.choices, che un NullBooleanField non ha (select vuota)
+    flag_presidio_sicurezza = forms.TypedChoiceField(
+        label=_("Safety device"),
+        choices=(("", "---------"), ("True", _("YES")), ("False", _("NO"))),
+        coerce=lambda value: value == "True",
+        empty_value=None,
+        required=False,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["descrizione_it"].required = True
+        for name in ("valore", "anno_acquisizione"):
+            self.fields[name].validators.append(MinValueValidator(0))
+            self.fields[name].widget.attrs["min"] = 0
+
+    class Meta:
+        model = LaboratorioAnagraficaAttrezzature
+        fields = [
+            "descrizione_it",
+            "descrizione_en",
+            "marca",
+            "modello",
+            "serial_number",
+            "numero_inventario",
+            "anno_acquisizione",
+            "valore",
+            "laboratorio_fondo",
+            "localizzazione_in_lab",
+            "flag_presidio_sicurezza",
+        ]
+        labels = {
+            "descrizione_it": _("Description (it)"),
+            "descrizione_en": _("Description (en)"),
+            "marca": _("Brand"),
+            "modello": _("Model"),
+            "serial_number": _("Serial number"),
+            "numero_inventario": _("Inventory number"),
+            "anno_acquisizione": _("Year of acquisition"),
+            "valore": _("Value (EUR)"),
+            "laboratorio_fondo": _("Fund"),
+            "localizzazione_in_lab": _("Position in the laboratory"),
+            "flag_presidio_sicurezza": _("Safety device"),
+        }
+        widgets = {
+            "descrizione_it": forms.Textarea(attrs={"rows": 2}),
+            "descrizione_en": forms.Textarea(attrs={"rows": 2}),
+        }
+
+
+class LaboratorioAttrezzatureForm(DateRangeValidationMixin, forms.ModelForm):
+    """
+    Assegnazione dell'attrezzatura al laboratorio (LABORATORIO_ATTREZZATURE)
+    e rischi associati (LABORATORIO_ATTREZZATURE_RISCHI).
+
+    L'ubicazione si sceglie tra quelle registrate del laboratorio (sezione
+    Ubicazioni), piu' quella gia' assegnata se nel frattempo e' stata tolta.
+    """
+
+    rischi = forms.ModelMultipleChoiceField(
+        label=_("Risks"),
+        queryset=LaboratorioTipoRischio.objects.order_by("tipo_rischio_it"),
+        widget=forms.CheckboxSelectMultiple(),
+        required=False,
+    )
+
+    def __init__(self, *args, laboratory=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        location_ids = set(
+            LaboratorioUbicazione.objects.filter(
+                laboratorio_dati_base=laboratory,
+                anagrafica_ubicazione__isnull=False,
+            ).values_list("anagrafica_ubicazione_id", flat=True)
+        )
+        if self.instance.anagrafica_ubicazione_id:
+            location_ids.add(self.instance.anagrafica_ubicazione_id)
+        field = self.fields["anagrafica_ubicazione"]
+        field.queryset = LaboratorioAnagraficaUbicazioni.objects.filter(
+            pk__in=location_ids
+        ).order_by("edificio", "piano")
+        field.help_text = _(
+            "Only the registered locations of the laboratory can be chosen"
+        )
+        if self.instance.pk:
+            self.fields["rischi"].initial = list(
+                self.instance.rischi.values_list("tipo_rischio_id", flat=True)
+            )
+
+    class Meta:
+        model = LaboratorioAttrezzature
+        fields = ["anagrafica_ubicazione", "data_inizio", "data_fine", "note"]
+        labels = {
+            "anagrafica_ubicazione": _("Location"),
+            "data_inizio": _("Start date"),
+            "data_fine": _("End date"),
+            "note": _("Notes"),
+        }
+        widgets = {
+            "data_inizio": _date_widget(),
+            "data_fine": _date_widget(),
+            "note": forms.Textarea(attrs={"rows": 2}),
         }

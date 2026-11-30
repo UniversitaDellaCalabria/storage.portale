@@ -7,6 +7,9 @@ from .views import (
     laboratory_delete,
     laboratory_extra_departments_delete,
     laboratory_extra_departments_new,
+    laboratory_equipment_delete,
+    laboratory_equipment_edit,
+    laboratory_equipment_new,
     laboratory_locations_delete,
     laboratory_locations_edit,
     laboratory_locations_new,
@@ -85,6 +88,21 @@ urlpatterns = [
         "laboratories_new/<int:laboratory_id>/locations/<int:data_id>/delete/",
         laboratory_locations_delete,
         name="laboratory-locations-delete",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/equipment/new/",
+        laboratory_equipment_new,
+        name="laboratory-equipment-new",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/equipment/<int:data_id>/",
+        laboratory_equipment_edit,
+        name="laboratory-equipment-edit",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/equipment/<int:data_id>/delete/",
+        laboratory_equipment_delete,
+        name="laboratory-equipment-delete",
     ),
     # Personale di ricerca (LaboratorioAffiliati)
     path(

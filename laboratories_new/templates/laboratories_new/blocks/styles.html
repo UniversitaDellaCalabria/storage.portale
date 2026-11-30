@@ -251,6 +251,90 @@
     .lab-card-meta { grid-template-columns: 1fr; }
     .lab-card-meta dd { margin-bottom: .35rem; }
   }
+  /* Attrezzature */
+  .lab-equipment-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+  }
+  .lab-equipment {
+    padding: .85rem 1rem;
+    border: 1px solid #e6e9f2;
+    border-radius: 4px;
+    background: #fff;
+  }
+  .lab-equipment:hover {
+    border-color: #c5c7c9;
+  }
+  .lab-equipment-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+  }
+  .lab-equipment-title {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+  .lab-equipment-name {
+    display: block;
+    font-weight: 600;
+    word-break: break-word;
+  }
+  .lab-equipment-name-en {
+    display: block;
+    font-size: .875rem;
+    color: #5c6f82;
+  }
+  .lab-equipment-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin-top: .35rem;
+  }
+  .lab-equipment-badges:empty {
+    display: none;
+  }
+  .lab-equipment-badges .badge {
+    font-size: .75rem;
+    font-weight: 600;
+    border-radius: 2rem;
+    padding: .25em .7em;
+  }
+  .lab-badge-risk { background: #fff4e5; color: #8a5200; border: 1px solid #f0c488; }
+  .lab-badge-safety { background: #e6f4ee; color: #00603d; border: 1px solid #8fd1b4; }
+  .lab-badge-ended { background: #f2f4f7; color: #5c6f82; border: 1px solid #d5dae2; }
+  .lab-equipment-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: .6rem 1.5rem;
+    margin: .75rem 0 0;
+    padding-top: .75rem;
+    border-top: 1px dashed #e6e9f2;
+    font-size: .875rem;
+  }
+  .lab-equipment-meta dt {
+    font-size: .7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: #5c6f82;
+  }
+  .lab-equipment-meta dd {
+    margin: 0;
+    word-break: break-word;
+  }
+  .lab-equipment-note {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 575.98px) {
+    .lab-equipment-meta { grid-template-columns: 1fr 1fr; }
+  }
+
   /* Modifiche in attesa di approvazione rispetto alla versione pubblicata */
   .field-pending-change { border-left: 4px solid #cc7a00; padding-left: .75rem !important; }
   .lab-row-added > td:first-child, li.lab-row-added { box-shadow: inset 4px 0 0 #008758; }

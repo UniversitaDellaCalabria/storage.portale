@@ -101,6 +101,7 @@
     <a href="#scope">{% trans "ERC Classification" %}</a>
     <a href="#staff">{% trans "Staff" %}</a>
     <a href="#locations">{% trans "Locations" %}</a>
+    <a href="#equipment">{% trans "Equipment" %}</a>
     <a href="#services">{% trans "Offered Services" %}</a>
     <a href="#risks">{% trans "Laboratory Safety" %}</a>
     <a href="#logs">{% trans "Logs" %}</a>
@@ -433,6 +434,116 @@
     </div>
   </div>
   <!-- /Locations -->
+
+  <!-- Equipment -->
+  <a id="equipment" class="lab-anchor"></a>
+  <div class="card-wrapper card-space">
+    <div class="card card-bg no-after">
+      <div class="card-body">
+        <div class="lab-section-header">
+          <h3>
+            <svg class="icon icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-box"></use></svg>
+            {% trans "Equipment" %}
+            <span class="badge badge-pill badge-secondary lab-count">{{ equipment|length }}</span>
+          </h3>
+          {% if can_edit %}
+            <a href="{% url 'laboratories_new:management:laboratory-equipment-new' laboratory_id=laboratory.pk %}" class="btn btn-success btn-xs">
+              <svg class="icon icon-xs icon-white" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-plus-circle"></use></svg>
+              {% trans "Add new" %}
+            </a>
+          {% endif %}
+        </div>
+        {% if equipment or pending.equipment_removed %}
+          <ul class="lab-equipment-list">
+            {% for item in equipment %}
+              {% with card=item.anagrafica_attrezzature %}
+              <li class="lab-equipment{% if item.pending_state %} lab-row-{{ item.pending_state }}{% endif %}">
+                <div class="lab-equipment-head">
+                  <div class="lab-equipment-title">
+                    <span class="lab-equipment-name">{{ card.descrizione_it|default:"-" }}</span>
+                    {% if card.descrizione_en %}<span class="lab-equipment-name-en" lang="en">{{ card.descrizione_en }}</span>{% endif %}
+                    {% spaceless %}
+                    <div class="lab-equipment-badges">
+                      {% if card.flag_presidio_sicurezza %}
+                        <span class="badge lab-badge-safety">{% trans "Safety device" %}</span>
+                      {% endif %}
+                      {% for risk in item.rischi.all %}
+                        <span class="badge lab-badge-risk">{{ risk.tipo_rischio }}</span>
+                      {% endfor %}
+                      {% if item.data_fine %}
+                        <span class="badge lab-badge-ended">{% trans "End date" %}: {{ item.data_fine|date:"d/m/Y" }}</span>
+                      {% endif %}
+                    </div>
+                    {% endspaceless %}
+                    {% include "laboratories_new/blocks/pending_badge.html" with item=item %}
+                  </div>
+                  <div class="lab-row-actions">
+                    <a href="{% url 'laboratories_new:management:laboratory-equipment-edit' laboratory_id=laboratory.pk data_id=item.id %}" class="btn btn-outline-primary btn-xs">
+                      <svg class="icon icon-xs icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-pencil"></use></svg>
+                      {% if can_edit %}{% trans "Edit" %}{% else %}{% trans "View" %}{% endif %}
+                    </a>
+                    {% if can_edit %}
+                      <button type="button" class="btn btn-outline-danger btn-xs" data-toggle="modal" data-target="#delete_equipment_{{ item.id }}">
+                        <svg class="icon icon-xs icon-danger" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
+                        {% trans "Remove" %}
+                      </button>
+                      {% url 'laboratories_new:management:laboratory-equipment-delete' laboratory_id=laboratory.pk data_id=item.id as url_del_eq %}
+                      {% trans "Do you want to delete this equipment?" as msg_del_eq %}
+                      {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_equipment_" modal_suffix=item.id message=msg_del_eq url=url_del_eq hide_warning=laboratory.visibile %}
+                    {% endif %}
+                  </div>
+                </div>
+                <dl class="lab-equipment-meta">
+                  {% if card.marca or card.modello %}
+                    <div><dt>{% trans "Brand" %} / {% trans "Model" %}</dt><dd>{{ card.marca|default:"-" }}{% if card.modello %} &middot; {{ card.modello }}{% endif %}</dd></div>
+                  {% endif %}
+                  {% if card.serial_number %}
+                    <div><dt>{% trans "Serial number" %}</dt><dd>{{ card.serial_number }}</dd></div>
+                  {% endif %}
+                  {% if card.numero_inventario is not None %}
+                    <div><dt>{% trans "Inventory number" %}</dt><dd>{{ card.numero_inventario }}</dd></div>
+                  {% endif %}
+                  {% if card.anno_acquisizione %}
+                    <div><dt>{% trans "Year of acquisition" %}</dt><dd>{{ card.anno_acquisizione }}</dd></div>
+                  {% endif %}
+                  {% if card.valore is not None %}
+                    <div><dt>{% trans "Value (EUR)" %}</dt><dd>&euro; {{ card.valore|floatformat:"2g" }}</dd></div>
+                  {% endif %}
+                  {% if card.laboratorio_fondo %}
+                    <div><dt>{% trans "Fund" %}</dt><dd>{{ card.laboratorio_fondo }}</dd></div>
+                  {% endif %}
+                  <div><dt>{% trans "Location" %}</dt><dd>{% if item.anagrafica_ubicazione %}{{ item.anagrafica_ubicazione }}{% else %}-{% endif %}</dd></div>
+                  {% if card.localizzazione_in_lab %}
+                    <div><dt>{% trans "Position in the laboratory" %}</dt><dd>{{ card.localizzazione_in_lab }}</dd></div>
+                  {% endif %}
+                  {% if item.data_inizio or item.data_fine %}
+                    <div><dt>{% trans "Period" %}</dt><dd>{{ item.data_inizio|date:"d/m/Y"|default:"-" }} &ndash; {{ item.data_fine|date:"d/m/Y"|default:"-" }}</dd></div>
+                  {% endif %}
+                  {% if card.flag_presidio_sicurezza is False %}
+                    <div><dt>{% trans "Safety device" %}</dt><dd>{% trans "NO" %}</dd></div>
+                  {% endif %}
+                  {% if item.note %}
+                    <div class="lab-equipment-note"><dt>{% trans "Notes" %}</dt><dd>{{ item.note|linebreaksbr }}</dd></div>
+                  {% endif %}
+                </dl>
+              </li>
+              {% endwith %}
+            {% endfor %}
+            {% for row in pending.equipment_removed %}
+              <li class="lab-equipment lab-row-removed">
+                <span class="lab-removed-label">{{ row.label }}</span>{% if row.detail %} <small>({{ row.detail }})</small>{% endif %}
+                <span class="badge badge-danger ml-2">{% trans "Removed" %}</span>
+                <small class="text-muted ml-1">{% trans "still published until approval" %}</small>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="lab-empty">{% trans "No equipment" %}</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <!-- /Equipment -->
 
   <!-- Services -->
   <a id="services" class="lab-anchor"></a>

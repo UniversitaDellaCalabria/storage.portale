@@ -227,8 +227,9 @@ class LaboratoryDetailTest(LaboratoriesBaseTest):
         self.assertEqual(
             data["location"], [{"building": "A", "floor": "1", "note": "nota"}]
         )
+        # nessuna attrezzatura assegnata al laboratorio
+        self.assertEqual(data["equipment"], [])
         # campi senza equivalente nel nuovo schema
-        self.assertIsNone(data["equipment"])
         self.assertIsNone(data["URL"])
         self.assertIsNone(data["completionReferentId"])
 

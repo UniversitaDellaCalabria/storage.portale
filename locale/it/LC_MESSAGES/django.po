@@ -5614,3 +5614,85 @@ msgstr "Questa voce non è ancora pubblicata: sarà visibile dopo l'approvazione
 #: laboratories_new/templates/laboratories_new/blocks/pending_row_alert.html
 msgid "This item has changes awaiting approval: the highlighted fields show the published version."
 msgstr "Questa voce ha modifiche in attesa di approvazione: i campi evidenziati mostrano la versione pubblicata."
+
+#: laboratories_new/management/forms.py
+msgid "Brand"
+msgstr "Marca"
+
+#: laboratories_new/management/forms.py
+msgid "Model"
+msgstr "Modello"
+
+#: laboratories_new/management/forms.py
+msgid "Serial number"
+msgstr "Numero di serie"
+
+#: laboratories_new/management/forms.py
+msgid "Inventory number"
+msgstr "Numero di inventario"
+
+#: laboratories_new/management/forms.py
+msgid "Year of acquisition"
+msgstr "Anno di acquisizione"
+
+#: laboratories_new/management/forms.py
+#: laboratories_new/templates/laboratories_new/laboratory.html
+msgid "Value (EUR)"
+msgstr "Valore (EUR)"
+
+#: laboratories_new/management/forms.py
+msgid "Fund"
+msgstr "Fondo"
+
+#: laboratories_new/management/forms.py
+msgid "Position in the laboratory"
+msgstr "Posizione nel laboratorio"
+
+#: laboratories_new/management/forms.py
+msgid "Safety device"
+msgstr "Presidio di sicurezza"
+
+#: laboratories_new/management/forms.py
+#: laboratories_new/templates/laboratories_new/laboratory.html
+msgid "Risks"
+msgstr "Rischi"
+
+#: laboratories_new/management/forms.py
+msgid "Only the registered locations of the laboratory can be chosen"
+msgstr "Si possono scegliere solo le ubicazioni registrate del laboratorio"
+
+#: laboratories_new/templates/laboratories_new/laboratory.html
+msgid "No equipment"
+msgstr "Nessuna attrezzatura"
+
+#: laboratories_new/templates/laboratories_new/laboratory.html
+msgid "Do you want to delete this equipment?"
+msgstr "Vuoi eliminare questa attrezzatura?"
+
+#: laboratories_new/management/views.py
+msgid "Edited laboratory equipment"
+msgstr "Modificata attrezzatura del laboratorio"
+
+#: laboratories_new/management/views.py
+msgid "Added laboratory equipment"
+msgstr "Aggiunta attrezzatura al laboratorio"
+
+#: laboratories_new/management/views.py
+msgid "Deleted equipment"
+msgstr "Eliminata attrezzatura"
+
+#: laboratories_new/management/views.py
+msgid "Equipment edited successfully"
+msgstr "Attrezzatura modificata con successo"
+
+#: laboratories_new/management/views.py
+msgid "Equipment added successfully"
+msgstr "Attrezzatura aggiunta con successo"
+
+#: laboratories_new/management/views.py
+msgid "Equipment removed successfully"
+msgstr "Attrezzatura rimossa con successo"
+
+#: laboratories_new/templates/laboratories_new/laboratory.html
+msgid "Period"
+msgstr "Periodo"

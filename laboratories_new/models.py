@@ -513,6 +513,227 @@ class LaboratorioAffiliati(models.Model):
         db_table = "LABORATORIO_AFFILIATI"
 
 
+# --------------------------------------------------------------------------
+# Attrezzature
+# --------------------------------------------------------------------------
+
+
+class LaboratorioContestoFondo(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    descrizione_it = models.CharField(
+        db_column="DESCRIZIONE_IT", max_length=500, blank=True, null=True
+    )
+    descrizione_en = models.CharField(
+        db_column="DESCRIZIONE_EN", max_length=500, blank=True, null=True
+    )
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    def __str__(self):
+        return _by_lang(self.descrizione_it, self.descrizione_en) or ""
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_CONTESTO_FONDO"
+
+
+class LaboratorioFondo(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    nome_fondo_it = models.CharField(db_column="NOME_FONDO_IT", max_length=500)
+    nome_fondo_en = models.CharField(
+        db_column="NOME_FONDO_EN", max_length=500, blank=True, null=True
+    )
+    laboratorio_contesto_fondo = models.ForeignKey(
+        LaboratorioContestoFondo,
+        models.SET_NULL,
+        db_column="ID_LABORATORIO_CONTESTO_FONDO",
+        blank=True,
+        null=True,
+    )
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    def __str__(self):
+        name = (_by_lang(self.nome_fondo_it, self.nome_fondo_en) or "").strip()
+        if self.laboratorio_contesto_fondo:
+            return f"{name} ({self.laboratorio_contesto_fondo})"
+        return name
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_FONDO"
+
+
+class LaboratorioTipoRischio(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    tipo_rischio_it = models.CharField(
+        db_column="TIPO_RISCHIO_IT", max_length=500, blank=True, null=True
+    )
+    tipo_rischio_en = models.CharField(
+        db_column="TIPO_RISCHIO_EN", max_length=500, blank=True, null=True
+    )
+    descrizione_it = models.TextField(db_column="DESCRIZIONE_IT", blank=True, null=True)
+    descrizione_en = models.TextField(db_column="DESCRIZIONE_EN", blank=True, null=True)
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    def __str__(self):
+        return _by_lang(self.tipo_rischio_it, self.tipo_rischio_en) or ""
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_TIPO_RISCHIO"
+
+
+class LaboratorioAnagraficaAttrezzature(models.Model):
+    """Scheda dell'attrezzatura (catalogo); l'assegnazione al laboratorio e'
+    in LaboratorioAttrezzature."""
+
+    id = models.AutoField(db_column="ID", primary_key=True)
+    descrizione_it = models.TextField(db_column="DESCRIZIONE_IT", blank=True, null=True)
+    descrizione_en = models.TextField(db_column="DESCRIZIONE_EN", blank=True, null=True)
+    marca = models.CharField(db_column="MARCA", max_length=200, blank=True, null=True)
+    modello = models.CharField(
+        db_column="MODELLO", max_length=200, blank=True, null=True
+    )
+    serial_number = models.CharField(
+        db_column="SERIAL_NUMBER", max_length=200, blank=True, null=True
+    )
+    anno_acquisizione = models.PositiveIntegerField(
+        db_column="ANNO_ACQUISIZIONE", blank=True, null=True
+    )
+    numero_inventario = models.IntegerField(
+        db_column="NUMERO_INVENTARIO", unique=True, blank=True, null=True
+    )
+    laboratorio_fondo = models.ForeignKey(
+        LaboratorioFondo,
+        models.SET_NULL,
+        db_column="ID_LABORATORIO_FONDO",
+        blank=True,
+        null=True,
+    )
+    localizzazione_in_lab = models.CharField(
+        db_column="LOCALIZZAZIONE_IN_LAB", max_length=200, blank=True, null=True
+    )
+    flag_presidio_sicurezza = models.BooleanField(
+        db_column="FLAG_PRESIDIO_SICUREZZA", blank=True, null=True
+    )
+    valore = models.DecimalField(
+        db_column="VALORE", max_digits=20, decimal_places=2, blank=True, null=True
+    )
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    def __str__(self):
+        return _by_lang(self.descrizione_it, self.descrizione_en) or ""
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_ANAGRAFICA_ATTREZZATURE"
+
+
+class LaboratorioAttrezzature(models.Model):
+    """Attrezzatura assegnata al laboratorio (con ubicazione e periodo)."""
+
+    id = models.AutoField(db_column="ID", primary_key=True)
+    laboratorio_dati_base = models.ForeignKey(
+        LaboratorioDatiBase,
+        models.CASCADE,
+        db_column="ID_LABORATORIO_DATI_BASE",
+        blank=True,
+        null=True,
+    )
+    anagrafica_attrezzature = models.ForeignKey(
+        LaboratorioAnagraficaAttrezzature,
+        models.PROTECT,
+        db_column="ID_LABORATORIO_ANAGRAFICA_ATTREZZATURE",
+        blank=True,
+        null=True,
+        related_name="assegnazioni",
+    )
+    anagrafica_ubicazione = models.ForeignKey(
+        LaboratorioAnagraficaUbicazioni,
+        models.SET_NULL,
+        db_column="ID_LABORATORIO_ANAGRAFICA_UBICAZIONI",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+    data_inizio = models.DateField(db_column="DATA_INIZIO", blank=True, null=True)
+    data_fine = models.DateField(db_column="DATA_FINE", blank=True, null=True)
+    note = models.TextField(db_column="NOTE", blank=True, null=True)
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_ATTREZZATURE"
+
+
+class LaboratorioAttrezzatureRischi(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    laboratorio_attrezzature = models.ForeignKey(
+        LaboratorioAttrezzature,
+        models.CASCADE,
+        db_column="ID_LABORATORIO_ATTREZZATURE",
+        related_name="rischi",
+    )
+    tipo_rischio = models.ForeignKey(
+        LaboratorioTipoRischio,
+        models.CASCADE,
+        db_column="ID_TIPO_RISCHIO",
+        related_name="+",
+    )
+    # nel DB e' un TIMESTAMP NOT NULL
+    dt_mod = models.DateTimeField(db_column="DT_MOD", auto_now=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        null=True,
+        related_name="+",
+    )
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_ATTREZZATURE_RISCHI"
+
+
 class LaboratorioSnapshot(models.Model):
     id = models.AutoField(primary_key=True, db_column="ID")
     laboratorio_id = models.IntegerField(db_column="ID_LABORATORIO_DATI_BASE")
