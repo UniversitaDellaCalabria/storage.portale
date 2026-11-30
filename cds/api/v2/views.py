@@ -39,6 +39,7 @@ from generics.views import ClearResponseViewSet
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 from structures.models import DidatticaDipartimentoUrl
+from addressbook.models import Personale, PersonaleContatti
 from cds.models import (
     DidatticaAttivitaFormativa,
     DidatticaAttivitaFormativaErogata,
@@ -745,42 +746,76 @@ class AcademicPathwaysViewSet(ReadOnlyModelViewSet, ClearResponseViewSet):
             )
 
 
-class SortingContactsViewSet(ReadOnlyModelViewSet, ClearResponseViewSet):
+@extend_schema_view(
+    list=extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="cdscod",
+                type=str,
+                location=OpenApiParameter.PATH,
+                description="The code of the course of study (CDS_COD).",
+            )
+        ],
+    ),
+)
+class SortingContactsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet, ClearResponseViewSet):
     pagination_class = PageNumberPagination
-    filter_backends = [DjangoFilterBackend]
     serializer_class = SortingContactsSerializer
 
     def get_queryset(self):
-        last_year = datetime.date.today().year - 1
+        if getattr(self, "swagger_fake_view", False):
+            return Personale.objects.none()
+
         current_year = datetime.date.today().year
-        years = [last_year, current_year]
+        years = [current_year - 1, current_year]
+
+        # same criteria as v1 (ServiceDidatticaCds.getContacts), applied per coverage
+        teachers_id_ab = DidatticaCopertura.objects.filter(
+            Q(doc_id_ab__flg_cessato=0, doc_id_ab__fl_docente=1)
+            | ~Q(stato_coper_cod="R"),
+            erog__mod_off_id__af_off__cds_cod=self.kwargs.get("cdscod"),
+            data_inizio_incarico_dida__year__in=years,
+        ).values("doc_id_ab")
+
+        department_url = DidatticaDipartimentoUrl.objects.filter(
+            dip_cod_id=OuterRef("cd_uo_aff_org_id")
+        ).values("dip_url")[:1]
 
         return (
-            DidatticaCopertura.objects.filter(
-                Q(personale__flg_cessato=0, personale__fl_docente=1)
-                | ~Q(stato_coper_cod="R"),
-                cds_cod=self.kwargs.get("cdscod"),
-                aa_off_id__in=years,
-            )
+            Personale.objects.filter(id_ab__in=teachers_id_ab)
+            .annotate(department_url=Subquery(department_url))
             .only(
-                "personale__nome",
-                "personale__cognome",
-                "personale__middle_name",
-                "personale__matricola",
-                "personale__cd_uo_aff_org",
-                "personale__ds_aff_org",
+                "id_ab",
+                "nome",
+                "cognome",
+                "middle_name",
+                "matricola",
+                "cd_uo_aff_org_id",
+                "ds_aff_org",
             )
-            .order_by("personale__cognome")
             .prefetch_related(
                 Prefetch(
-                    "personale__dipartimentourl_set",
-                    queryset=DidatticaDipartimentoUrl.objects.only("dip_url"),
-                    to_attr="dip_urls",
+                    "personalecontatti",
+                    queryset=PersonaleContatti.objects.select_related("cd_tipo_cont"),
+                    to_attr="contatti",
                 )
             )
+            .order_by("cognome", "nome", "middle_name")
         )
 
-        
+
+@extend_schema_view(
+    retrieve=extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="id",
+                type=int,
+                location=OpenApiParameter.PATH,
+                description="A unique value identifying the study plan (piano_studio_id).",
+            )
+        ],
+    ),
+)
 class StudyPlansActivitiesViewSet(ReadOnlyModelViewSet, ClearResponseViewSet):
     pagination_class = PageNumberPagination
     filter_backends = [DjangoFilterBackend]

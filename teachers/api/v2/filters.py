@@ -57,7 +57,7 @@ class PublicationFilter(filters.FilterSet):
 
 class TeachersNewsFilter(filters.FilterSet):
     search = filters.CharFilter(
-        method="filters_search",
+        method="filter_search",
         label="Search",
         help_text="Search for title.",
     )
@@ -75,7 +75,7 @@ class TeachersNewsFilter(filters.FilterSet):
 
 class TeachersMaterialsFilter(filters.FilterSet):
     search = filters.CharFilter(
-        method="filters_search",
+        method="filter_search",
         label="Search",
         help_text="Search for title.",
     )

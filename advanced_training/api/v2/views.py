@@ -133,6 +133,9 @@ class AdvancedTrainingMastersViewSet(ReadOnlyModelViewSet, ClearResponseViewSet)
         )
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return AltaFormazioneDatiBase.objects.none()
+
         user = self.request.user
         base_qs = self._build_base_queryset()
         base_qs = self._apply_year_filter(base_qs)

@@ -1490,7 +1490,7 @@ class AcademicPathwaysListSerializer(ReadOnlyModelSerializer):
         help_text="The duration in years of the academic pathway."
     )
 
-    def get_name(self, obj):
+    def get_name(self, obj) -> str | None:
         request = self.context.get("request", None)
         if request and request.GET.get("lang") == "en":
             return obj.pds_des_eng
@@ -1535,37 +1535,30 @@ class AcademicPathwaysDetailSerializer(ReadOnlyModelSerializer):
 class SortingContactsSerializer(ReadOnlyModelSerializer):
     fullName = serializers.SerializerMethodField()
     id = serializers.SerializerMethodField()
-    teacherDepartmentID = serializers.CharField(source="personale__cd_uo_aff_org")
-    teacherOffice = serializers.CharField(source="personale__ds_aff_org")
-    departmentURL = serializers.CharField(source="dip_urls")
+    teacherDepartmentID = serializers.CharField(source="cd_uo_aff_org_id", allow_null=True)
+    teacherOffice = serializers.CharField(source="ds_aff_org", allow_null=True)
+    departmentURL = serializers.CharField(source="department_url", allow_null=True)
 
-    @extend_schema_field(serializers.CharField())
-    def get_fullName(self, obj):
-        full_name = obj.personale.cognome + ", " + obj.personale.nome
-        if obj.personale.middle_name:
-            full_name += " " + obj.personale.middle_name
+    def get_fullName(self, obj) -> str:
+        full_name = f"{obj.cognome}, {obj.nome}"
+        if obj.middle_name:
+            full_name += " " + obj.middle_name
         return full_name
 
-    @extend_schema_field(serializers.CharField())
-    def get_id(self, obj):
+    def get_id(self, obj) -> str:
         official = get_contacts(obj, "Posta Elettronica")
-        if not official:
-            return str(obj.id_ab)
-        else:
-            official_email = next(
-                (
-                    e
-                    for e in official
-                    if e.endswith(f"@{ADDRESSBOOK_FRIENDLY_URL_MAIN_EMAIL_DOMAIN}")
-                ),
-                None,
-            )
-        return (
-            official_email.split("@")[0] if official_email else str(obj.id_ab)
+        official_email = next(
+            (
+                e
+                for e in official
+                if e.endswith(f"@{ADDRESSBOOK_FRIENDLY_URL_MAIN_EMAIL_DOMAIN}")
+            ),
+            None,
         )
+        return official_email.split("@")[0] if official_email else str(obj.id_ab)
 
     class Meta:
-        model = DidatticaCopertura
+        model = Personale
         fields = [
             "fullName",
             "id",

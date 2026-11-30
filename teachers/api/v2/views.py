@@ -1,6 +1,7 @@
 import datetime
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import (
+    OpenApiParameter,
     extend_schema,
     extend_schema_view,
 )
@@ -49,6 +50,15 @@ from teachers.models import (
 )
 from cds.models import DidatticaCopertura
 import teachers.utils
+
+
+# teachers/<id>/... routes: "id" is the teacher identifier (id_ab or e-mail local part), not a model pk
+TEACHER_ID_PATH_PARAMETER = OpenApiParameter(
+    name="id",
+    type=str,
+    location=OpenApiParameter.PATH,
+    description="A unique value identifying the teacher.",
+)
 
 
 @extend_schema_view(
@@ -258,6 +268,7 @@ class CoveragesViewSet(mixins.ListModelMixin, viewsets.GenericViewSet, ClearResp
     ),
     retrieve=extend_schema(
         summary=descriptions.PUBLICATIONS_RETRIEVE_SUMMARY,
+        parameters=[OpenApiParameter(name="id", type=int, location=OpenApiParameter.PATH, description="A unique value identifying the publication (item_id).")],
         description=descriptions.PUBLICATIONS_RETRIEVE_DESCRIPTION,
         responses=responses.COMMON_RETRIEVE_RESPONSES(PublicationSerializer),
     ),
@@ -339,6 +350,7 @@ class PublicationsViewSet(ReadOnlyModelViewSet, ClearResponseViewSet):
 @extend_schema_view(
     retrieve=extend_schema(
         summary=descriptions.TEACHERS_STUDY_ACTIVITY_RETRIEVE_SUMMARY,
+        parameters=[TEACHER_ID_PATH_PARAMETER],
         description=descriptions.TEACHERS_STUDY_ACTIVITY_RETRIEVE_DESCRIPTION,
         responses=responses.COMMON_RETRIEVE_RESPONSES(TeachersStudyActivitiesSerializer),
     ),
@@ -350,6 +362,9 @@ class TeachersStudyActivitiesViewSet(mixins.RetrieveModelMixin, viewsets.Generic
     filterset_class = TeachersStudyActivitiesFilter
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return DidatticaCopertura.objects.none()
+
         teacher = get_personale_matricola(self.kwargs.get("id"))
 
         queryset = (
@@ -407,6 +422,7 @@ class TeachersStudyActivitiesViewSet(mixins.RetrieveModelMixin, viewsets.Generic
 @extend_schema_view(
     list=extend_schema(
         summary=descriptions.TEACHERS_MATERIALS_LIST_SUMMARY,
+        parameters=[TEACHER_ID_PATH_PARAMETER],
         description=descriptions.TEACHERS_MATERIALS_LIST_DESCRIPTION,
         responses=responses.COMMON_LIST_RESPONSES(TeachersMaterialsSerializer(many=True)),
     ),
@@ -418,6 +434,9 @@ class TeachersMaterialsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet, C
     filterset_class = TeachersMaterialsFilter
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return DocenteMaterialeDidattico.objects.none()
+
         teacher = get_personale_matricola(self.kwargs.get("id"))
         user = self.request.user
 
@@ -463,6 +482,7 @@ class TeachersMaterialsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet, C
 @extend_schema_view(
     list=extend_schema(
         summary=descriptions.TEACHERS_BASE_RESEARCH_LINES_LIST_SUMMARY,
+        parameters=[TEACHER_ID_PATH_PARAMETER],
         description=descriptions.TEACHERS_BASE_RESEARCH_LINES_LIST_DESCRIPTION,
         responses=responses.COMMON_LIST_RESPONSES(TeachersBaseResearchLinesSerializer(many=True)),
     ),
@@ -473,6 +493,9 @@ class TeachersBaseResearchLinesViewSet(mixins.ListModelMixin, viewsets.GenericVi
     serializer_class = TeachersBaseResearchLinesSerializer
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Personale.objects.none()
+
         only_active = True
         request = self.request
         if request.user.is_superuser:
@@ -520,6 +543,7 @@ class TeachersBaseResearchLinesViewSet(mixins.ListModelMixin, viewsets.GenericVi
 @extend_schema_view(
     list=extend_schema(
         summary=descriptions.TEACHERS_APPLIED_RESEARCH_LINES_LIST_SUMMARY,
+        parameters=[TEACHER_ID_PATH_PARAMETER],
         description=descriptions.TEACHERS_APPLIED_RESEARCH_LINES_LIST_DESCRIPTION,
         responses=responses.COMMON_LIST_RESPONSES(TeachersAppliedResearchLinesSerializer(many=True)),
     ),
@@ -532,6 +556,9 @@ class TeachersAppliedResearchLinesViewSet(
     serializer_class = TeachersAppliedResearchLinesSerializer
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Personale.objects.none()
+
         only_active = True
         request = self.request
         if request.user.is_superuser:
@@ -546,7 +573,7 @@ class TeachersAppliedResearchLinesViewSet(
             if my_offices.exists():
                 only_active = False
 
-        teacher_id = get_personale_matricola(self.kwargs.get("matricola"))
+        teacher_id = get_personale_matricola(self.kwargs.get("id"))
 
         query_is_active_app = (
             Q(ricercadocentelineaapplicata__ricerca_linea_applicata__visibile=True)
@@ -578,6 +605,7 @@ class TeachersAppliedResearchLinesViewSet(
 @extend_schema_view(
     list=extend_schema(
         summary=descriptions.TEACHERS_NEWS_LIST_SUMMARY,
+        parameters=[TEACHER_ID_PATH_PARAMETER],
         description=descriptions.TEACHERS_NEWS_LIST_DESCRIPTION,
         responses=responses.COMMON_LIST_RESPONSES(TeachersNewsSerializer(many=True)),
     ),
@@ -589,6 +617,9 @@ class TeachersNewsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet, ClearR
     filterset_class = TeachersNewsFilter
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return DocentePtaBacheca.objects.none()
+
         teacher = get_personale_matricola(self.kwargs.get("id"))
         user = self.request.user
 

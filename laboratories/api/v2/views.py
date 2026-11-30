@@ -74,6 +74,9 @@ class LaboratoriesViewSet(ReadOnlyModelViewSet, ClearResponseViewSet):
         return LaboratoriesSerializer if self.action == "list" else LaboratorySerializer
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return LaboratorioDatiBase.objects.none()
+
         only_active = True
         if self.request.user.is_superuser:
             only_active = False  # pragma: no cover

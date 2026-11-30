@@ -182,7 +182,7 @@ class LaboratoryCommonMixin:
         return self._people(getattr(obj, "personale_tecnico", []), obj, tech=True)
 
 
-@extend_schema_serializer(examples=examples.LABORATORY_SERIALIZER_EXAMPLE)
+@extend_schema_serializer(component_name="LaboratoryNew", examples=examples.LABORATORY_SERIALIZER_EXAMPLE)
 class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
     id = serializers.IntegerField()
     completionReferentId = serializers.SerializerMethodField()
@@ -325,7 +325,7 @@ class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
         ]
 
 
-@extend_schema_serializer(examples=examples.LABORATORIES_SERIALIZER_EXAMPLE)
+@extend_schema_serializer(component_name="LaboratoriesNew", examples=examples.LABORATORIES_SERIALIZER_EXAMPLE)
 class LaboratoriesSerializer(LaboratoryCommonMixin, serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField(source="nome_laboratorio")
@@ -359,23 +359,23 @@ class LaboratoriesSerializer(LaboratoryCommonMixin, serializers.Serializer):
     def get_inEdit(self, obj):
         return getattr(obj, "lab_status", None) == STATUS_TO_APPROVE
 
-    def get_departmentName(self, obj):
+    def get_departmentName(self, obj) -> str | None:
         d = self._main_department(obj)
         return _tr(self._lang(), d.dip_des_it, d.dip_des_eng) if d else None
 
-    def get_departmentId(self, obj):
+    def get_departmentId(self, obj) -> int | None:
         d = self._main_department(obj)
         return d.dip_id if d else None
 
-    def get_departmentCod(self, obj):
+    def get_departmentCod(self, obj) -> str | None:
         d = self._main_department(obj)
         return d.dip_cod if d else None
 
-    def get_scientificDirector(self, obj):
+    def get_scientificDirector(self, obj) -> str | None:
         d = self._director(obj)
         return _full_name(d) if d else None
 
-    def get_dimension(self, obj):
+    def get_dimension(self, obj) -> str | None:
         ubic = getattr(obj, "ubicazione", None)
         if not ubic:
             return None
@@ -422,7 +422,7 @@ class LaboratoriesSerializer(LaboratoryCommonMixin, serializers.Serializer):
         ]
 
 
-@extend_schema_serializer(examples=examples.LABORATORIES_AREA_SERIALIZER_EXAMPLE)
+@extend_schema_serializer(component_name="LaboratoriesAreaNew", examples=examples.LABORATORIES_AREA_SERIALIZER_EXAMPLE)
 class LaboratoriesAreaSerializer(LanguageMixin, ReadOnlyModelSerializer):
     id = serializers.IntegerField()
     area = serializers.SerializerMethodField()
@@ -436,6 +436,7 @@ class LaboratoriesAreaSerializer(LanguageMixin, ReadOnlyModelSerializer):
         fields = ["id", "area"]
 
 
+@extend_schema_serializer(component_name="LaboratoriesScopesNew")
 class LaboratoriesScopesSerializer(LanguageMixin, ReadOnlyModelSerializer):
     id = serializers.IntegerField()
     description = serializers.SerializerMethodField()
@@ -449,7 +450,7 @@ class LaboratoriesScopesSerializer(LanguageMixin, ReadOnlyModelSerializer):
         fields = ["id", "description"]
 
 
-@extend_schema_serializer(examples=examples.INFRASTRUCTURE_SERIALIZER_EXAMPLE)
+@extend_schema_serializer(component_name="InfrastructuresNew", examples=examples.INFRASTRUCTURE_SERIALIZER_EXAMPLE)
 class InfrastructuresSerializer(LanguageMixin, ReadOnlyModelSerializer):
     id = serializers.IntegerField()
     description = serializers.SerializerMethodField()
@@ -472,12 +473,12 @@ class _ErcBaseSerializer(LanguageMixin, serializers.Serializer):
         return _tr(self._lang(), obj["description"], obj.get("description_en"))
 
 
-@extend_schema_serializer(examples=examples.ERC0_SERIALIZER_EXAMPLE)
+@extend_schema_serializer(component_name="Erc0ListNew", examples=examples.ERC0_SERIALIZER_EXAMPLE)
 class Erc0ListSerializer(_ErcBaseSerializer):
     pass
 
 
-@extend_schema_serializer(examples=examples.ERC1_SERIALIZER_EXAMPLE)
+@extend_schema_serializer(component_name="Erc1ListNew", examples=examples.ERC1_SERIALIZER_EXAMPLE)
 class Erc1ListSerializer(_ErcBaseSerializer):
     erc1List = serializers.SerializerMethodField()
 
@@ -489,7 +490,7 @@ class Erc1ListSerializer(_ErcBaseSerializer):
         ]
 
 
-@extend_schema_serializer(examples=examples.ERC2_SERIALIZER_EXAMPLE)
+@extend_schema_serializer(component_name="Erc2ListNew", examples=examples.ERC2_SERIALIZER_EXAMPLE)
 class Erc2ListSerializer(_ErcBaseSerializer):
     erc1List = serializers.SerializerMethodField()
 
@@ -508,7 +509,7 @@ class Erc2ListSerializer(_ErcBaseSerializer):
         ]
 
 
-@extend_schema_serializer(examples=examples.ASTER1_SERIALIZER_EXAMPLE)
+@extend_schema_serializer(component_name="Aster1ListNew", examples=examples.ASTER1_SERIALIZER_EXAMPLE)
 class Aster1ListSerializer(_ErcBaseSerializer):
     aster1_list = serializers.SerializerMethodField()
 
@@ -520,7 +521,7 @@ class Aster1ListSerializer(_ErcBaseSerializer):
         ]
 
 
-@extend_schema_serializer(examples=examples.ASTER2_SERIALIZER_EXAMPLE)
+@extend_schema_serializer(component_name="Aster2ListNew", examples=examples.ASTER2_SERIALIZER_EXAMPLE)
 class Aster2ListSerializer(_ErcBaseSerializer):
     aster1_list = serializers.SerializerMethodField()
 

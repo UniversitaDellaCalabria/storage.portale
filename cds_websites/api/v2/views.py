@@ -66,6 +66,9 @@ class ArticlesTopicListViewSet(mixins.ListModelMixin, viewsets.GenericViewSet, C
     serializer_class = ArticlesTopicSerializer
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return SitoWebCdsTopicArticoliReg.objects.none()
+
         cds_cod = self.kwargs.get("cds_cod")
         topic_id = self.kwargs.get("topic_id")
 
