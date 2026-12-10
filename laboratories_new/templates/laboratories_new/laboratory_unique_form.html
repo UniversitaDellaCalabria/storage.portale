@@ -15,6 +15,7 @@
     {% trans " for " %}
     {{ laboratory.nome_laboratorio }}
   </h2>
+  {% if subtitle %}<p class="lab-page-subtitle">{{ subtitle }}</p>{% endif %}
   <div class="card-wrapper card-space">
     <div class="card card-bg no-after">
       <div class="card-body">

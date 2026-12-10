@@ -1,0 +1,29 @@
+{% extends "storage_crud_base.html" %}
+
+{% load i18n %}
+{% load static %}
+
+{# Scelta di una persona interna (rubrica) piu' i campi del form, es. il periodo #}
+{% block centered_container %}
+  {% include "laboratories_new/blocks/styles.html" %}
+  <h2 class="lab-page-title mb-4">
+    {% trans "New " %}{{ item_label|default:"item" }}{% trans " for " %}{{ laboratory.nome_laboratorio }}
+  </h2>
+  <div class="card-wrapper card-space">
+    <div class="card card-bg no-after">
+      <div class="card-body">
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</div>
+        {% endif %}
+        <form method="post" novalidate>
+          {% include "blocks/includes/choose_teacher.html" with choosen_person=choosen_person person_label="choosen_person" required=1 include_block="blocks/crud_addressbook.html" uid="committee" %}
+          {% include "form_template.html" with form=form %}
+          {% if user_roles.superuser or user_roles.operator %}
+            <hr />
+            {% include "laboratories_new/form_submit_warning.html" with active=laboratory.visibile %}
+          {% endif %}
+        </form>
+      </div>
+    </div>
+  </div>
+{% endblock centered_container %}

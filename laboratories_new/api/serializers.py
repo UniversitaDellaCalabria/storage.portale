@@ -187,6 +187,51 @@ class EquipmentFundSerializer(serializers.Serializer):
     context = serializers.CharField(allow_null=True)
 
 
+class EquipmentProjectSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_null=True)
+    cup = serializers.CharField(allow_null=True)
+    type = serializers.CharField(allow_null=True)
+    fund = EquipmentFundSerializer(allow_null=True)
+    ownershipShare = serializers.IntegerField(allow_null=True)
+
+
+class EquipmentMaintenanceSerializer(serializers.Serializer):
+    type = serializers.CharField(allow_null=True)
+    plannedDate = serializers.DateField(allow_null=True)
+    actualDate = serializers.DateField(allow_null=True)
+    description = serializers.CharField(allow_null=True)
+    performedBy = serializers.CharField(allow_null=True)
+    cost = serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True)
+    certificationDocument = serializers.CharField(allow_null=True)
+
+
+class ResponsibleLaboratorySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField(allow_null=True)
+
+
+class AccreditationSerializer(serializers.Serializer):
+    type = serializers.CharField(allow_null=True)
+    body = serializers.CharField(allow_null=True)
+    description = serializers.CharField(allow_null=True)
+    startDate = serializers.DateField(allow_null=True)
+    expiryDate = serializers.DateField(allow_null=True)
+
+
+class OfferedServiceSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_null=True)
+    description = serializers.CharField(allow_null=True)
+    accreditations = AccreditationSerializer(many=True)
+
+
+class CommitteeMemberSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    name = serializers.CharField()
+    email = serializers.ListField(child=serializers.CharField())
+    startDate = serializers.DateField(allow_null=True)
+    endDate = serializers.DateField(allow_null=True)
+
+
 @extend_schema_serializer(component_name="LaboratoryEquipmentNew")
 class EquipmentSerializer(serializers.Serializer):
     """Solo per la documentazione OpenAPI di LaboratorySerializer.equipment."""
@@ -201,7 +246,9 @@ class EquipmentSerializer(serializers.Serializer):
     positionInLab = serializers.CharField(allow_null=True)
     safetyDevice = serializers.BooleanField(allow_null=True)
     value = serializers.DecimalField(max_digits=20, decimal_places=2, allow_null=True)
-    fund = EquipmentFundSerializer(allow_null=True)
+    responsibleLaboratory = ResponsibleLaboratorySerializer(allow_null=True)
+    projects = EquipmentProjectSerializer(many=True)
+    maintenances = EquipmentMaintenanceSerializer(many=True)
     building = serializers.CharField(allow_null=True)
     floor = serializers.CharField(allow_null=True)
     note = serializers.CharField(allow_null=True)
@@ -234,6 +281,7 @@ class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
     researchPersonnel = serializers.SerializerMethodField()
     techPersonnel = serializers.SerializerMethodField()
     offeredServices = serializers.SerializerMethodField()
+    managementCommittee = serializers.SerializerMethodField()
     location = serializers.SerializerMethodField()
     URL = serializers.SerializerMethodField()
     visible = serializers.SerializerMethodField()
@@ -245,21 +293,71 @@ class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
     def get_completionReferentName(self, obj):
         return None
 
+    def _fund(self, fund):
+        if not fund:
+            return None
+        lang = self._lang()
+        context = fund.laboratorio_contesto_fondo
+        return {
+            "name": _tr(lang, fund.nome_fondo_it, fund.nome_fondo_en),
+            "context": (
+                _tr(lang, context.descrizione_it, context.descrizione_en)
+                if context
+                else None
+            ),
+        }
+
+    def _project(self, link):
+        lang = self._lang()
+        project = link.anagrafica_progetto
+        kind = project.tipo_progetto if project else None
+        return {
+            "name": project.nome_progetto if project else None,
+            "cup": project.cup if project else None,
+            "type": _tr(lang, kind.descrizione_it, kind.descrizione_en) if kind else None,
+            "fund": self._fund(project.laboratorio_fondo) if project else None,
+            "ownershipShare": link.quota_proprieta,
+        }
+
+    def _maintenance(self, m):
+        kind = m.tipo_manutenzione
+        return {
+            "type": kind.tipo if kind else None,
+            "plannedDate": m.data_prevista,
+            "actualDate": m.data_effettiva,
+            "description": m.descrizione,
+            "performedBy": m.ente,
+            "cost": str(m.costo) if m.costo is not None else None,
+            "certificationDocument": m.doc_certificazione,
+        }
+
     @extend_schema_field(EquipmentSerializer(many=True))
     def get_equipment(self, obj):
         """Attrezzature in corso (data_fine non passata) del laboratorio."""
         lang = self._lang()
         today = date.today()
+        rows = [
+            a
+            for a in getattr(obj, "attrezzature", None) or []
+            if is_still_valid(a, today) and a.anagrafica_attrezzature
+        ]
+        # nello snapshot il laboratorio responsabile e' salvato solo come id
+        responsible_ids = {
+            a.anagrafica_attrezzature.laboratorio_responsabile
+            for a in rows
+            if isinstance(a.anagrafica_attrezzature.laboratorio_responsabile, int)
+        }
+        names = dict(
+            LaboratorioDatiBase.objects.filter(pk__in=responsible_ids).values_list(
+                "id", "nome_laboratorio"
+            )
+        )
         out = []
-        for a in getattr(obj, "attrezzature", None) or []:
-            if not is_still_valid(a, today):
-                continue
+        for a in rows:
             item = a.anagrafica_attrezzature
-            if not item:
-                continue
-            fund = item.laboratorio_fondo
-            context = fund.laboratorio_contesto_fondo if fund else None
             place = a.anagrafica_ubicazione
+            responsible = item.laboratorio_responsabile
+            responsible_id = getattr(responsible, "pk", responsible)
             out.append(
                 {
                     "id": a.id,
@@ -272,18 +370,15 @@ class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
                     "positionInLab": item.localizzazione_in_lab,
                     "safetyDevice": item.flag_presidio_sicurezza,
                     "value": str(item.valore) if item.valore is not None else None,
-                    "fund": (
-                        {
-                            "name": _tr(lang, fund.nome_fondo_it, fund.nome_fondo_en),
-                            "context": (
-                                _tr(lang, context.descrizione_it, context.descrizione_en)
-                                if context
-                                else None
-                            ),
-                        }
-                        if fund
+                    "responsibleLaboratory": (
+                        {"id": responsible_id, "name": names.get(responsible_id)}
+                        if responsible_id
                         else None
                     ),
+                    "projects": [self._project(p) for p in item.progetti or []],
+                    "maintenances": [
+                        self._maintenance(m) for m in item.manutenzioni or []
+                    ],
                     "building": place.edificio if place else None,
                     "floor": place.piano if place else None,
                     "note": a.note,
@@ -296,6 +391,27 @@ class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
                     ],
                 }
             )
+        return out
+
+    @extend_schema_field(CommitteeMemberSerializer(many=True))
+    def get_managementCommittee(self, obj):
+        """Membri in corso del comitato di gestione."""
+        today = date.today()
+        out = []
+        for m in getattr(obj, "comitato", None) or []:
+            pers = m.matricola_personale
+            if not pers or not is_still_valid(m, today):
+                continue
+            out.append(
+                {
+                    "id": str(pers.id_ab),
+                    "name": _full_name(pers),
+                    "email": _email(pers),
+                    "startDate": m.data_inizio,
+                    "endDate": m.data_fine,
+                }
+            )
+        out.sort(key=lambda m: m["name"].casefold())
         return out
 
     def get_URL(self, obj):
@@ -343,7 +459,20 @@ class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
             if e.ricerca_erc1 and e.ricerca_erc1.ricerca_erc0_cod
         ]
 
-    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
+    def _accreditation(self, acc):
+        lang = self._lang()
+        kind = acc.tipo_accreditamento
+        return {
+            "type": kind.tipo if kind else None,
+            "body": kind.ente if kind else None,
+            "description": (
+                _tr(lang, kind.descrizione_it, kind.descrizione_en) if kind else None
+            ),
+            "startDate": acc.data_inizio,
+            "expiryDate": acc.data_scadenza,
+        }
+
+    @extend_schema_field(OfferedServiceSerializer(many=True))
     def get_offeredServices(self, obj):
         lang = self._lang()
         out = []
@@ -359,6 +488,9 @@ class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
                         s.descrizione_it or a.descrizione_servizio_it,
                         s.descrizione_en or a.descrizione_servizio_en,
                     ),
+                    "accreditations": [
+                        self._accreditation(acc) for acc in s.accreditamenti or []
+                    ],
                 }
             )
         return out
@@ -397,6 +529,7 @@ class LaboratorySerializer(LaboratoryCommonMixin, serializers.ModelSerializer):
             "researchPersonnel",
             "techPersonnel",
             "offeredServices",
+            "managementCommittee",
             "location",
             "URL",
             "visible",

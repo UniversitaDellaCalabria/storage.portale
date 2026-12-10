@@ -5696,3 +5696,231 @@ msgstr "Attrezzatura rimossa con successo"
 #: laboratories_new/templates/laboratories_new/laboratory.html
 msgid "Period"
 msgstr "Periodo"
+
+#: laboratories_new
+msgid "Accreditation"
+msgstr "Accreditamento"
+
+#: laboratories_new
+msgid "Accreditation added successfully"
+msgstr "Accreditamento aggiunto con successo"
+
+#: laboratories_new
+msgid "Accreditation edited successfully"
+msgstr "Accreditamento modificato con successo"
+
+#: laboratories_new
+msgid "Accreditation removed successfully"
+msgstr "Accreditamento rimosso con successo"
+
+#: laboratories_new
+msgid "Accreditations"
+msgstr "Accreditamenti"
+
+#: laboratories_new
+msgid "Actual date"
+msgstr "Data effettiva"
+
+#: laboratories_new
+msgid "Add accreditation"
+msgstr "Aggiungi accreditamento"
+
+#: laboratories_new
+msgid "Add maintenance"
+msgstr "Aggiungi manutenzione"
+
+#: laboratories_new
+msgid "Add project"
+msgstr "Aggiungi progetto"
+
+#: laboratories_new
+msgid "Added equipment maintenance"
+msgstr "Aggiunta manutenzione dell'attrezzatura"
+
+#: laboratories_new
+msgid "Added equipment project"
+msgstr "Aggiunto progetto dell'attrezzatura"
+
+#: laboratories_new
+msgid "Added management committee member"
+msgstr "Aggiunto membro del comitato di gestione"
+
+#: laboratories_new
+msgid "Added service accreditation"
+msgstr "Aggiunto accreditamento del servizio"
+
+#: laboratories_new
+msgid "Certification document"
+msgstr "Documento di certificazione"
+
+#: laboratories_new
+msgid "Committee member added successfully"
+msgstr "Membro del comitato aggiunto con successo"
+
+#: laboratories_new
+msgid "Committee member edited successfully"
+msgstr "Membro del comitato modificato con successo"
+
+#: laboratories_new
+msgid "Committee member removed successfully"
+msgstr "Membro del comitato rimosso con successo"
+
+#: laboratories_new
+msgid "Cost (EUR)"
+msgstr "Costo (EUR)"
+
+#: laboratories_new
+msgid "Deleted equipment maintenance"
+msgstr "Eliminata manutenzione dell'attrezzatura"
+
+#: laboratories_new
+msgid "Deleted equipment project"
+msgstr "Eliminato progetto dell'attrezzatura"
+
+#: laboratories_new
+msgid "Deleted management committee member"
+msgstr "Eliminato membro del comitato di gestione"
+
+#: laboratories_new
+msgid "Deleted service accreditation"
+msgstr "Eliminato accreditamento del servizio"
+
+#: laboratories_new
+msgid "Do you want to delete this accreditation?"
+msgstr "Vuoi eliminare questo accreditamento?"
+
+#: laboratories_new
+msgid "Do you want to delete this committee member?"
+msgstr "Vuoi eliminare questo membro del comitato?"
+
+#: laboratories_new
+msgid "Do you want to delete this maintenance?"
+msgstr "Vuoi eliminare questa manutenzione?"
+
+#: laboratories_new
+msgid "Do you want to delete this project?"
+msgstr "Vuoi eliminare questo progetto?"
+
+#: laboratories_new
+msgid "Done on"
+msgstr "Eseguita il"
+
+#: laboratories_new
+msgid "Edited equipment maintenance"
+msgstr "Modificata manutenzione dell'attrezzatura"
+
+#: laboratories_new
+msgid "Edited equipment project"
+msgstr "Modificato progetto dell'attrezzatura"
+
+#: laboratories_new
+msgid "Edited management committee member"
+msgstr "Modificato membro del comitato di gestione"
+
+#: laboratories_new
+msgid "Edited service accreditation"
+msgstr "Modificato accreditamento del servizio"
+
+#: laboratories_new
+msgid "Ended"
+msgstr "Concluso"
+
+#: laboratories_new
+msgid "Expired"
+msgstr "Scaduto"
+
+#: laboratories_new
+msgid "Expiry date"
+msgstr "Data di scadenza"
+
+#: laboratories_new
+msgid "Maintenance"
+msgstr "Manutenzione"
+
+#: laboratories_new
+msgid "Maintenance added successfully"
+msgstr "Manutenzione aggiunta con successo"
+
+#: laboratories_new
+msgid "Maintenance edited successfully"
+msgstr "Manutenzione modificata con successo"
+
+#: laboratories_new
+msgid "Maintenance removed successfully"
+msgstr "Manutenzione rimossa con successo"
+
+#: laboratories_new
+msgid "Maintenance type"
+msgstr "Tipo di manutenzione"
+
+#: laboratories_new
+msgid "Management committee"
+msgstr "Comitato di gestione"
+
+#: laboratories_new
+msgid "Management committee member"
+msgstr "Membro del comitato di gestione"
+
+#: laboratories_new
+msgid "No accreditations"
+msgstr "Nessun accreditamento"
+
+#: laboratories_new
+msgid "No committee members"
+msgstr "Nessun membro del comitato"
+
+#: laboratories_new
+msgid "No maintenance"
+msgstr "Nessuna manutenzione"
+
+#: laboratories_new
+msgid "No projects"
+msgstr "Nessun progetto"
+
+#: laboratories_new
+msgid "Overdue"
+msgstr "In ritardo"
+
+#: laboratories_new
+msgid "Ownership share (%)"
+msgstr "Quota di proprietà (%)"
+
+#: laboratories_new
+msgid "Performed by"
+msgstr "Eseguita da"
+
+#: laboratories_new
+msgid "Planned date"
+msgstr "Data prevista"
+
+#: laboratories_new
+msgid "Planned for"
+msgstr "Prevista per"
+
+#: laboratories_new
+msgid "Project"
+msgstr "Progetto"
+
+#: laboratories_new
+msgid "Project added successfully"
+msgstr "Progetto aggiunto con successo"
+
+#: laboratories_new
+msgid "Responsible laboratory"
+msgstr "Laboratorio responsabile"
+
+#: laboratories_new
+msgid "The equipment has no data sheet: edit and save it first"
+msgstr "L'attrezzatura non ha una scheda: modificala e salvala prima"
+
+#: laboratories_new
+msgid "The expiry date cannot be earlier than the start date"
+msgstr "La data di scadenza non può essere precedente alla data di inizio"
+
+#: laboratories_new
+msgid "The ownership shares of the equipment exceed 100%"
+msgstr "Le quote di proprietà dell'attrezzatura superano il 100%"
+
+#: laboratories_new
+msgid "This person is already a member of the committee"
+msgstr "Questa persona è già membro del comitato"

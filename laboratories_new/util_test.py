@@ -120,6 +120,8 @@ class ApiLaboratoriesUnitTestMethods:
         return _create(
             AmbitiS3,
             {
+                # ID di AMBITI non e' auto-incrementale
+                "id": 1,
                 "codice": "T",
                 "denominazione_it": "Tecnologico",
                 "denominazione_en": "Technological",

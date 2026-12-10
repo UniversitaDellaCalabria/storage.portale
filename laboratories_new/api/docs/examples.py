@@ -24,7 +24,27 @@ LABORATORY_SERIALIZER_EXAMPLE = [
                     "positionInLab": "Bancone 2",
                     "safetyDevice": False,
                     "value": "5500.00",
-                    "fund": {"name": "PON", "context": "Nazionali"},
+                    "responsibleLaboratory": {"id": 42, "name": "Laboratorio di Robotica Avanzata"},
+                    "projects": [
+                        {
+                            "name": "Potenziamento infrastrutture di ricerca",
+                            "cup": "H23C22000000001",
+                            "type": "PROGETTO R&S",
+                            "fund": {"name": "PON", "context": "Nazionali"},
+                            "ownershipShare": 100,
+                        }
+                    ],
+                    "maintenances": [
+                        {
+                            "type": "Taratura",
+                            "plannedDate": "2027-03-01",
+                            "actualDate": None,
+                            "description": "Taratura annuale",
+                            "performedBy": "Ditta esterna",
+                            "cost": "250.00",
+                            "certificationDocument": None,
+                        }
+                    ],
                     "building": "16C",
                     "floor": "6",
                     "note": None,
@@ -75,11 +95,30 @@ LABORATORY_SERIALIZER_EXAMPLE = [
                 {
                     "name": "Prototipazione rapida",
                     "description": "Servizio di stampa 3D per componenti meccanici",
+                    "accreditations": [
+                        {
+                            "type": "ISO 9001",
+                            "body": "Accredia",
+                            "description": None,
+                            "startDate": "2025-01-01",
+                            "expiryDate": "2028-01-01",
+                        }
+                    ],
                 },
                 {
                     "name": "Test su sistemi embedded",
                     "description": "Supporto alla validazione di firmware",
+                    "accreditations": [],
                 },
+            ],
+            "managementCommittee": [
+                {
+                    "id": "12345",
+                    "name": "Rossi Mario",
+                    "email": ["mario.rossi@unical.it"],
+                    "startDate": "2025-01-01",
+                    "endDate": None,
+                }
             ],
             "location": [{"building": "Edificio 9", "floor": "2", "note": "Ala ovest"}],
             "URL": "http://laboratori.universita.it/lra",

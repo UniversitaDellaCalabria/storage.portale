@@ -11,6 +11,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.mail import send_mail
 from django.db import transaction
+from django.http import Http404
+from django.db.models import Prefetch
 from django.utils import timezone
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -28,13 +30,17 @@ from .utils import (
 from laboratories_new.models import (
     LaboratorioAffiliati,
     LaboratorioAnagraficaAttrezzature,
+    LaboratorioAttrezzaturaProgetto,
     LaboratorioAttrezzature,
+    LaboratorioAttrezzatureManutenzioni,
     LaboratorioAttrezzatureRischi,
+    LaboratorioComitatoGestione,
     LaboratorioDatiErc1,
     LaboratorioDipartimenti,
     LaboratorioResponsabile,
     LaboratorioRuolo,
     LaboratorioServizi,
+    LaboratorioServiziAccreditamento,
     LaboratorioSnapshot,
     LaboratorioUbicazione,
 )
@@ -70,7 +76,11 @@ from .forms import (
     LaboratorioAffiliatiForm,
     LaboratorioAltriDipartimentiForm,
     LaboratorioAnagraficaAttrezzatureForm,
+    LaboratorioAttrezzaturaProgettoForm,
     LaboratorioAttrezzatureForm,
+    LaboratorioAttrezzatureManutenzioniForm,
+    LaboratorioComitatoGestioneForm,
+    LaboratorioComitatoGestioneNewForm,
     LaboratorioDatiBaseForm,
     LaboratorioDatiBaseSafetyManagerForm,
     LaboratorioDatiBaseScientificDirectorChoosenPersonForm,
@@ -79,6 +89,7 @@ from .forms import (
     LaboratorioDipartimentiForm,
     LaboratorioPersonaleForm,
     LaboratorioPersonaleTecnicoForm,
+    LaboratorioServiziAccreditamentoForm,
     LaboratorioServiziForm,
     LaboratorioUbicazioneForm,
 )
@@ -217,6 +228,7 @@ _SECTION_FORMS = {
     "locations": LaboratorioUbicazioneForm,
     "services": LaboratorioServiziForm,
     "affiliates": LaboratorioAffiliatiForm,
+    "committee": LaboratorioComitatoGestioneForm,
     # un'attrezzatura e' assegnazione + scheda: due form
     "equipment": (LaboratorioAttrezzatureForm, LaboratorioAnagraficaAttrezzatureForm),
 }
@@ -232,6 +244,13 @@ def _field_label(section, name):
             return field.label
     if section == "researches_erc1" and name == "ricerca_erc1":
         return _("ERC Classification")
+    nested_labels = {
+        "progetti": _("Projects"),
+        "manutenzioni": _("Maintenance"),
+        "accreditamenti": _("Accreditations"),
+    }
+    if name in nested_labels:
+        return nested_labels[name]
     return name.replace("_", " ").capitalize()
 
 
@@ -323,6 +342,7 @@ def _pending_changes(
     services,
     affiliates,
     equipment,
+    committee,
     reserved_roles,
     scientific_director,
     safety_manager,
@@ -349,6 +369,7 @@ def _pending_changes(
             "services": services,
             "affiliates": affiliates,
             "equipment": equipment,
+            "committee": committee,
         },
     )
 
@@ -387,6 +408,7 @@ def _pending_changes(
     _mark(services, "services", lambda o: o.pk, _obj_set)
     _mark(affiliates, "affiliates", lambda o: o.pk, _obj_set)
     _mark(equipment, "equipment", lambda o: o.pk, _obj_set)
+    _mark(committee, "committee", lambda o: o.pk, _obj_set)
     _mark(researches_erc1, "researches_erc1", lambda r: r["id"], _dict_set)
 
     # personale tolto: diviso come nella pagina (ricerca / tecnico); i titolari
@@ -411,6 +433,7 @@ def _pending_changes(
         "locations_removed": diff["locations"]["removed"],
         "services_removed": diff["services"]["removed"],
         "equipment_removed": diff["equipment"]["removed"],
+        "committee_removed": diff["committee"]["removed"],
         "research_staff_removed": research_staff_removed,
         "technicians_removed": technicians_removed,
         "scientific_director": _holder_change(
@@ -462,9 +485,25 @@ def laboratory(
         laboratorio_dati_base=laboratory_id
     ).select_related("anagrafica_ubicazione")
     # LaboratorioServizi
-    services = LaboratorioServizi.objects.filter(
-        laboratorio_dati_base=laboratory_id
-    ).select_related("laboratorio_anagrafica_servizi", "traiettoria_s3")
+    services = (
+        LaboratorioServizi.objects.filter(laboratorio_dati_base=laboratory_id)
+        .select_related("laboratorio_anagrafica_servizi", "traiettoria_s3")
+        .prefetch_related(
+            Prefetch(
+                "accreditamenti",
+                queryset=LaboratorioServiziAccreditamento.objects.select_related(
+                    "tipo_accreditamento"
+                ).order_by("data_scadenza", "id"),
+            )
+        )
+    )
+    # LaboratorioComitatoGestione
+    committee = (
+        LaboratorioComitatoGestione.objects.filter(laboratorio_dati_base=laboratory_id)
+        .select_related("matricola_personale")
+        .defer(*_PERSONALE_DEFER)
+        .order_by("matricola_personale__cognome", "matricola_personale__nome", "id")
+    )
     # LaboratorioAffiliati
     affiliates = LaboratorioAffiliati.objects.filter(
         laboratorio_dati_base=laboratory_id
@@ -473,10 +512,25 @@ def laboratory(
     equipment = (
         LaboratorioAttrezzature.objects.filter(laboratorio_dati_base=laboratory_id)
         .select_related(
-            "anagrafica_attrezzature__laboratorio_fondo__laboratorio_contesto_fondo",
+            "anagrafica_attrezzature__laboratorio_responsabile",
             "anagrafica_ubicazione",
         )
-        .prefetch_related("rischi__tipo_rischio")
+        .prefetch_related(
+            "rischi__tipo_rischio",
+            Prefetch(
+                "anagrafica_attrezzature__progetti",
+                queryset=LaboratorioAttrezzaturaProgetto.objects.select_related(
+                    "anagrafica_progetto__tipo_progetto",
+                    "anagrafica_progetto__laboratorio_fondo__laboratorio_contesto_fondo",
+                ).order_by("id"),
+            ),
+            Prefetch(
+                "anagrafica_attrezzature__manutenzioni",
+                queryset=LaboratorioAttrezzatureManutenzioni.objects.select_related(
+                    "tipo_manutenzione"
+                ).order_by("-data_prevista", "-id"),
+            ),
+        )
         .order_by("anagrafica_attrezzature__descrizione_it", "id")
     )
 
@@ -551,6 +605,7 @@ def laboratory(
     researches_erc1 = list(researches_erc1)
     locations = list(locations)
     services = list(services)
+    committee = list(committee)
     affiliates = list(affiliates)
     equipment = list(equipment)
     scientific_director = _current_role_holder(laboratory, ROLE_SCIENTIFIC_DIRECTOR[0])
@@ -570,6 +625,7 @@ def laboratory(
             services=services,
             affiliates=affiliates,
             equipment=equipment,
+            committee=committee,
             reserved_roles=reserved_roles,
             scientific_director=scientific_director,
             safety_manager=safety_manager,
@@ -592,6 +648,8 @@ def laboratory(
             "research_staff": research_staff,
             "technicians": technicians,
             "equipment": equipment,
+            "committee": committee,
+            "today": datetime.date.today(),
             "status": laboratory_status(laboratory),
             "approval_requested": approval_requested(laboratory),
             # ha uno snapshot in corso, cioe' una versione visibile all'esterno
@@ -1655,7 +1713,9 @@ def laboratory_equipment_edit(
     equipment_form = LaboratorioAttrezzatureForm(
         instance=equipment, laboratory=laboratory
     )
-    item_form = LaboratorioAnagraficaAttrezzatureForm(instance=item)
+    item_form = LaboratorioAnagraficaAttrezzatureForm(
+        instance=item, laboratory=laboratory
+    )
 
     if request.POST:
         if not _can_write(request, laboratory, my_offices):
@@ -1665,7 +1725,7 @@ def laboratory_equipment_edit(
             instance=equipment, laboratory=laboratory, data=request.POST
         )
         item_form = LaboratorioAnagraficaAttrezzatureForm(
-            instance=item, data=request.POST
+            instance=item, laboratory=laboratory, data=request.POST
         )
         if equipment_form.is_valid() and item_form.is_valid():
             with edit_laboratory(request, laboratory):
@@ -1723,12 +1783,14 @@ def laboratory_equipment_new(
     request, laboratory_id, laboratory=None, my_offices=None, is_validator=False
 ):
     equipment_form = LaboratorioAttrezzatureForm(laboratory=laboratory)
-    item_form = LaboratorioAnagraficaAttrezzatureForm()
+    item_form = LaboratorioAnagraficaAttrezzatureForm(laboratory=laboratory)
     if request.POST:
         equipment_form = LaboratorioAttrezzatureForm(
             laboratory=laboratory, data=request.POST
         )
-        item_form = LaboratorioAnagraficaAttrezzatureForm(data=request.POST)
+        item_form = LaboratorioAnagraficaAttrezzatureForm(
+            laboratory=laboratory, data=request.POST
+        )
         if equipment_form.is_valid() and item_form.is_valid():
             with edit_laboratory(request, laboratory):
                 _save_equipment(request, laboratory, equipment_form, item_form)
@@ -1802,6 +1864,620 @@ def laboratory_equipment_delete(
         request, messages.SUCCESS, _("Equipment removed successfully")
     )
     return _redirect_to_laboratory(laboratory_id)
+
+
+# --------------------------------------------------------------------------
+# Sotto-voci (comitato, accreditamenti dei servizi, progetti e manutenzioni
+# delle attrezzature): stesso schema nuovo / modifica / elimina
+# --------------------------------------------------------------------------
+
+
+def _sub_item_page(
+    request,
+    laboratory,
+    *,
+    forms,
+    label,
+    url,
+    edit,
+    my_offices,
+    is_validator,
+    pending_row=None,
+    template="laboratories_new/laboratory_unique_form.html",
+    extra=None,
+):
+    context = {
+        "breadcrumbs": _equipment_breadcrumbs(laboratory, label, url),
+        "forms": forms,
+        "item_label": label,
+        "edit": int(edit),
+        "laboratory": laboratory,
+        "pending_row": pending_row,
+        "user_roles": _get_user_roles(request, laboratory, my_offices, is_validator),
+    }
+    context.update(extra or {})
+    return render(request, template, context)
+
+
+def _save_sub_item(request, laboratory, forms, save, log_msg, success_msg):
+    """
+    Se i form sono validi salva (dentro edit_laboratory: il laboratorio torna
+    da approvare), registra il log e torna alla pagina del laboratorio.
+    Altrimenti mostra gli errori e ritorna None.
+    """
+    if all(f.is_valid() for f in forms):
+        with edit_laboratory(request, laboratory):
+            save()
+        log_action(user=request.user, obj=laboratory, flag=CHANGE, msg=log_msg)
+        messages.add_message(request, messages.SUCCESS, success_msg)
+        return _redirect_to_laboratory(laboratory.pk)
+    _show_form_errors(request, *forms)
+    return None
+
+
+def _delete_sub_item(request, laboratory, obj, log_msg, success_msg):
+    with edit_laboratory(request, laboratory):
+        obj.delete()
+    log_action(user=request.user, obj=laboratory, flag=CHANGE, msg=log_msg)
+    messages.add_message(request, messages.SUCCESS, success_msg)
+    return _redirect_to_laboratory(laboratory.pk)
+
+
+def _url(name, **kwargs):
+    return reverse(f"laboratories_new:management:{name}", kwargs=kwargs)
+
+
+# --- comitato di gestione -------------------------------------------------
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_committee_new(
+    request, laboratory_id, laboratory=None, my_offices=None, is_validator=False
+):
+    form = LaboratorioComitatoGestioneNewForm(required=True)
+    member = None
+    if request.POST:
+        form = LaboratorioComitatoGestioneNewForm(data=request.POST, required=True)
+        if form.is_valid():
+            member = get_object_or_404(
+                _personale_qs(),
+                matricola=get_personale_matricola(form.cleaned_data["choosen_person"]),
+            )
+            already = LaboratorioComitatoGestione.objects.filter(
+                _not_ended(),
+                laboratorio_dati_base=laboratory,
+                matricola_personale=member,
+            ).exists()
+            if already:
+                form.add_error(
+                    None, _("This person is already a member of the committee")
+                )
+
+        def save():
+            LaboratorioComitatoGestione.objects.create(
+                laboratorio_dati_base=laboratory,
+                matricola_personale=member,
+                data_inizio=form.cleaned_data["data_inizio"] or datetime.date.today(),
+                data_fine=form.cleaned_data["data_fine"],
+                dt_mod=datetime.date.today(),
+                id_user_mod=request.user,
+            )
+
+        response = _save_sub_item(
+            request,
+            laboratory,
+            (form,),
+            save,
+            _("Added management committee member"),
+            _("Committee member added successfully"),
+        )
+        if response:
+            return response
+
+    return _sub_item_page(
+        request,
+        laboratory,
+        forms=(form,),
+        label=_("Management committee member"),
+        url=_url("laboratory-committee-new", laboratory_id=laboratory_id),
+        edit=False,
+        my_offices=my_offices,
+        is_validator=is_validator,
+        template="laboratories_new/laboratory_choose_internal_person.html",
+        extra={
+            "form": form,
+            "choosen_person": member,
+            "url": reverse("addressbook:apiv1:addressbook-list"),
+        },
+    )
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+def laboratory_committee_edit(
+    request, laboratory_id, data_id, laboratory=None, my_offices=None, is_validator=False
+):
+    member = get_object_or_404(
+        LaboratorioComitatoGestione.objects.select_related(
+            "matricola_personale"
+        ).defer(*_PERSONALE_DEFER),
+        pk=data_id,
+        laboratorio_dati_base=laboratory,
+    )
+    form = LaboratorioComitatoGestioneForm(instance=member)
+    if request.POST:
+        if not _can_write(request, laboratory, my_offices):
+            return custom_message(request, _("Permission denied"))
+        form = LaboratorioComitatoGestioneForm(instance=member, data=request.POST)
+
+        def save():
+            obj = form.save(commit=False)
+            obj.dt_mod = datetime.date.today()
+            obj.id_user_mod = request.user
+            obj.save()
+
+        response = _save_sub_item(
+            request,
+            laboratory,
+            (form,),
+            save,
+            _("Edited management committee member"),
+            _("Committee member edited successfully"),
+        )
+        if response:
+            return response
+
+    person = member.matricola_personale
+    return _sub_item_page(
+        request,
+        laboratory,
+        forms=(form,),
+        label=_("Management committee member"),
+        url=_url("laboratory-committee-edit", laboratory_id=laboratory_id, data_id=data_id),
+        edit=True,
+        my_offices=my_offices,
+        is_validator=is_validator,
+        pending_row=_annotate_form_with_row(form, laboratory, "committee", member),
+        extra={"subtitle": f"{person.cognome} {person.nome}" if person else None},
+    )
+
+
+@login_required
+@require_POST
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_committee_delete(
+    request, laboratory_id, data_id, laboratory=None, my_offices=None, is_validator=False
+):
+    member = get_object_or_404(
+        LaboratorioComitatoGestione, pk=data_id, laboratorio_dati_base=laboratory
+    )
+    return _delete_sub_item(
+        request,
+        laboratory,
+        member,
+        _("Deleted management committee member"),
+        _("Committee member removed successfully"),
+    )
+
+
+# --- accreditamenti dei servizi -------------------------------------------
+
+
+def _accreditation_save(request, form, service):
+    def save():
+        obj = form.save(commit=False)
+        obj.laboratorio_servizi = service
+        obj.dt_mod = datetime.date.today()
+        obj.id_user_mod = request.user
+        obj.save()
+
+    return save
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_accreditation_new(
+    request, laboratory_id, service_id, laboratory=None, my_offices=None, is_validator=False
+):
+    service = get_object_or_404(
+        LaboratorioServizi, pk=service_id, laboratorio_dati_base=laboratory
+    )
+    form = LaboratorioServiziAccreditamentoForm()
+    if request.POST:
+        form = LaboratorioServiziAccreditamentoForm(data=request.POST)
+        response = _save_sub_item(
+            request,
+            laboratory,
+            (form,),
+            _accreditation_save(request, form, service),
+            _("Added service accreditation"),
+            _("Accreditation added successfully"),
+        )
+        if response:
+            return response
+
+    return _sub_item_page(
+        request,
+        laboratory,
+        forms=(form,),
+        label=_("Accreditation"),
+        url=_url(
+            "laboratory-accreditation-new",
+            laboratory_id=laboratory_id,
+            service_id=service_id,
+        ),
+        edit=False,
+        my_offices=my_offices,
+        is_validator=is_validator,
+        extra={"subtitle": str(service.laboratorio_anagrafica_servizi or "")},
+    )
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+def laboratory_accreditation_edit(
+    request,
+    laboratory_id,
+    service_id,
+    data_id,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
+):
+    accreditation = get_object_or_404(
+        LaboratorioServiziAccreditamento.objects.select_related(
+            "laboratorio_servizi__laboratorio_anagrafica_servizi"
+        ),
+        pk=data_id,
+        laboratorio_servizi_id=service_id,
+        laboratorio_servizi__laboratorio_dati_base=laboratory,
+    )
+    service = accreditation.laboratorio_servizi
+    form = LaboratorioServiziAccreditamentoForm(instance=accreditation)
+    if request.POST:
+        if not _can_write(request, laboratory, my_offices):
+            return custom_message(request, _("Permission denied"))
+        form = LaboratorioServiziAccreditamentoForm(
+            instance=accreditation, data=request.POST
+        )
+        response = _save_sub_item(
+            request,
+            laboratory,
+            (form,),
+            _accreditation_save(request, form, service),
+            _("Edited service accreditation"),
+            _("Accreditation edited successfully"),
+        )
+        if response:
+            return response
+
+    return _sub_item_page(
+        request,
+        laboratory,
+        forms=(form,),
+        label=_("Accreditation"),
+        url=_url(
+            "laboratory-accreditation-edit",
+            laboratory_id=laboratory_id,
+            service_id=service_id,
+            data_id=data_id,
+        ),
+        edit=True,
+        my_offices=my_offices,
+        is_validator=is_validator,
+        extra={"subtitle": str(service.laboratorio_anagrafica_servizi or "")},
+    )
+
+
+@login_required
+@require_POST
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_accreditation_delete(
+    request,
+    laboratory_id,
+    service_id,
+    data_id,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
+):
+    accreditation = get_object_or_404(
+        LaboratorioServiziAccreditamento,
+        pk=data_id,
+        laboratorio_servizi_id=service_id,
+        laboratorio_servizi__laboratorio_dati_base=laboratory,
+    )
+    return _delete_sub_item(
+        request,
+        laboratory,
+        accreditation,
+        _("Deleted service accreditation"),
+        _("Accreditation removed successfully"),
+    )
+
+
+# --- progetti e manutenzioni delle attrezzature ---------------------------
+
+
+def _equipment_item(laboratory, equipment_id):
+    """Scheda (anagrafica) di un'attrezzatura del laboratorio, o 404."""
+    equipment = get_object_or_404(
+        LaboratorioAttrezzature.objects.select_related("anagrafica_attrezzature"),
+        pk=equipment_id,
+        laboratorio_dati_base=laboratory,
+    )
+    if equipment.anagrafica_attrezzature is None:
+        raise Http404(_("The equipment has no data sheet: edit and save it first"))
+    return equipment.anagrafica_attrezzature
+
+
+def _project_save(request, form, item):
+    def save():
+        obj = form.save(commit=False)
+        obj.anagrafica_attrezzatura = item
+        # DT_MOD nel DB e' un intero (errore nel DDL): non si valorizza
+        obj.id_user_mod = request.user
+        obj.save()
+
+    return save
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_equipment_project_new(
+    request, laboratory_id, equipment_id, laboratory=None, my_offices=None, is_validator=False
+):
+    item = _equipment_item(laboratory, equipment_id)
+    form = LaboratorioAttrezzaturaProgettoForm(item=item)
+    if request.POST:
+        form = LaboratorioAttrezzaturaProgettoForm(item=item, data=request.POST)
+        response = _save_sub_item(
+            request,
+            laboratory,
+            (form,),
+            _project_save(request, form, item),
+            _("Added equipment project"),
+            _("Project added successfully"),
+        )
+        if response:
+            return response
+
+    return _sub_item_page(
+        request,
+        laboratory,
+        forms=(form,),
+        label=_("Project"),
+        url=_url(
+            "laboratory-equipment-project-new",
+            laboratory_id=laboratory_id,
+            equipment_id=equipment_id,
+        ),
+        edit=False,
+        my_offices=my_offices,
+        is_validator=is_validator,
+        extra={"subtitle": str(item)},
+    )
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+def laboratory_equipment_project_edit(
+    request,
+    laboratory_id,
+    equipment_id,
+    data_id,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
+):
+    item = _equipment_item(laboratory, equipment_id)
+    link = get_object_or_404(
+        LaboratorioAttrezzaturaProgetto, pk=data_id, anagrafica_attrezzatura=item
+    )
+    form = LaboratorioAttrezzaturaProgettoForm(instance=link, item=item)
+    if request.POST:
+        if not _can_write(request, laboratory, my_offices):
+            return custom_message(request, _("Permission denied"))
+        form = LaboratorioAttrezzaturaProgettoForm(
+            instance=link, item=item, data=request.POST
+        )
+        response = _save_sub_item(
+            request,
+            laboratory,
+            (form,),
+            _project_save(request, form, item),
+            _("Edited equipment project"),
+            _("Project edited successfully"),
+        )
+        if response:
+            return response
+
+    return _sub_item_page(
+        request,
+        laboratory,
+        forms=(form,),
+        label=_("Project"),
+        url=_url(
+            "laboratory-equipment-project-edit",
+            laboratory_id=laboratory_id,
+            equipment_id=equipment_id,
+            data_id=data_id,
+        ),
+        edit=True,
+        my_offices=my_offices,
+        is_validator=is_validator,
+        extra={"subtitle": str(item)},
+    )
+
+
+@login_required
+@require_POST
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_equipment_project_delete(
+    request,
+    laboratory_id,
+    equipment_id,
+    data_id,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
+):
+    item = _equipment_item(laboratory, equipment_id)
+    link = get_object_or_404(
+        LaboratorioAttrezzaturaProgetto, pk=data_id, anagrafica_attrezzatura=item
+    )
+    return _delete_sub_item(
+        request,
+        laboratory,
+        link,
+        _("Deleted equipment project"),
+        _("Project removed successfully"),
+    )
+
+
+def _maintenance_save(request, form, item):
+    def save():
+        obj = form.save(commit=False)
+        obj.anagrafica_attrezzature = item
+        obj.dt_mod = datetime.date.today()
+        obj.id_user_mod = request.user
+        obj.save()
+
+    return save
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_equipment_maintenance_new(
+    request, laboratory_id, equipment_id, laboratory=None, my_offices=None, is_validator=False
+):
+    item = _equipment_item(laboratory, equipment_id)
+    form = LaboratorioAttrezzatureManutenzioniForm()
+    if request.POST:
+        form = LaboratorioAttrezzatureManutenzioniForm(data=request.POST)
+        response = _save_sub_item(
+            request,
+            laboratory,
+            (form,),
+            _maintenance_save(request, form, item),
+            _("Added equipment maintenance"),
+            _("Maintenance added successfully"),
+        )
+        if response:
+            return response
+
+    return _sub_item_page(
+        request,
+        laboratory,
+        forms=(form,),
+        label=_("Maintenance"),
+        url=_url(
+            "laboratory-equipment-maintenance-new",
+            laboratory_id=laboratory_id,
+            equipment_id=equipment_id,
+        ),
+        edit=False,
+        my_offices=my_offices,
+        is_validator=is_validator,
+        extra={"subtitle": str(item)},
+    )
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+def laboratory_equipment_maintenance_edit(
+    request,
+    laboratory_id,
+    equipment_id,
+    data_id,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
+):
+    item = _equipment_item(laboratory, equipment_id)
+    maintenance = get_object_or_404(
+        LaboratorioAttrezzatureManutenzioni, pk=data_id, anagrafica_attrezzature=item
+    )
+    form = LaboratorioAttrezzatureManutenzioniForm(instance=maintenance)
+    if request.POST:
+        if not _can_write(request, laboratory, my_offices):
+            return custom_message(request, _("Permission denied"))
+        form = LaboratorioAttrezzatureManutenzioniForm(
+            instance=maintenance, data=request.POST
+        )
+        response = _save_sub_item(
+            request,
+            laboratory,
+            (form,),
+            _maintenance_save(request, form, item),
+            _("Edited equipment maintenance"),
+            _("Maintenance edited successfully"),
+        )
+        if response:
+            return response
+
+    return _sub_item_page(
+        request,
+        laboratory,
+        forms=(form,),
+        label=_("Maintenance"),
+        url=_url(
+            "laboratory-equipment-maintenance-edit",
+            laboratory_id=laboratory_id,
+            equipment_id=equipment_id,
+            data_id=data_id,
+        ),
+        edit=True,
+        my_offices=my_offices,
+        is_validator=is_validator,
+        extra={"subtitle": str(item)},
+    )
+
+
+@login_required
+@require_POST
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_equipment_maintenance_delete(
+    request,
+    laboratory_id,
+    equipment_id,
+    data_id,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
+):
+    item = _equipment_item(laboratory, equipment_id)
+    maintenance = get_object_or_404(
+        LaboratorioAttrezzatureManutenzioni, pk=data_id, anagrafica_attrezzature=item
+    )
+    return _delete_sub_item(
+        request,
+        laboratory,
+        maintenance,
+        _("Deleted equipment maintenance"),
+        _("Maintenance removed successfully"),
+    )
 
 
 @login_required

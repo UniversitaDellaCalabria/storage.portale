@@ -1,14 +1,19 @@
 from decimal import Decimal
 
 from django import forms
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from generics.widgets import RicercaCRUDCKEditor5EmptyContentWidget
+from generics.forms import ChoosenPersonForm
 from laboratories_new.models import (
     LaboratorioAffiliati,
     LaboratorioAnagraficaAttrezzature,
+    LaboratorioAttrezzaturaProgetto,
+    LaboratorioAttrezzatureManutenzioni,
+    LaboratorioComitatoGestione,
+    LaboratorioServiziAccreditamento,
     LaboratorioAnagraficaServizi,
     LaboratorioAnagraficaUbicazioni,
     LaboratorioAttrezzature,
@@ -545,9 +550,14 @@ class LaboratorioAnagraficaAttrezzatureForm(forms.ModelForm):
         required=False,
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, laboratory=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["descrizione_it"].required = True
+        responsible = self.fields["laboratorio_responsabile"]
+        responsible.queryset = LaboratorioDatiBase.objects.order_by("nome_laboratorio")
+        # nuova attrezzatura: di default il responsabile e' il laboratorio corrente
+        if laboratory is not None and not self.instance.pk:
+            responsible.initial = laboratory.pk
         for name in ("valore", "anno_acquisizione"):
             self.fields[name].validators.append(MinValueValidator(0))
             self.fields[name].widget.attrs["min"] = 0
@@ -563,7 +573,7 @@ class LaboratorioAnagraficaAttrezzatureForm(forms.ModelForm):
             "numero_inventario",
             "anno_acquisizione",
             "valore",
-            "laboratorio_fondo",
+            "laboratorio_responsabile",
             "localizzazione_in_lab",
             "flag_presidio_sicurezza",
         ]
@@ -576,7 +586,7 @@ class LaboratorioAnagraficaAttrezzatureForm(forms.ModelForm):
             "numero_inventario": _("Inventory number"),
             "anno_acquisizione": _("Year of acquisition"),
             "valore": _("Value (EUR)"),
-            "laboratorio_fondo": _("Fund"),
+            "laboratorio_responsabile": _("Responsible laboratory"),
             "localizzazione_in_lab": _("Position in the laboratory"),
             "flag_presidio_sicurezza": _("Safety device"),
         }
@@ -638,3 +648,134 @@ class LaboratorioAttrezzatureForm(DateRangeValidationMixin, forms.ModelForm):
             "data_fine": _date_widget(),
             "note": forms.Textarea(attrs={"rows": 2}),
         }
+
+
+class LaboratorioAttrezzaturaProgettoForm(forms.ModelForm):
+    """Progetto di acquisto di un'attrezzatura, con la quota di proprieta' (%)."""
+
+    def __init__(self, *args, item=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.item = item
+        self.fields["anagrafica_progetto"].required = True
+        quota = self.fields["quota_proprieta"]
+        quota.validators += [MinValueValidator(0), MaxValueValidator(100)]
+        quota.widget.attrs.update({"min": 0, "max": 100})
+
+    def clean(self):
+        cleaned_data = super().clean()
+        quota = cleaned_data.get("quota_proprieta")
+        if quota is not None and self.item is not None:
+            others = (
+                LaboratorioAttrezzaturaProgetto.objects.filter(
+                    anagrafica_attrezzatura=self.item
+                )
+                .exclude(pk=self.instance.pk)
+                .values_list("quota_proprieta", flat=True)
+            )
+            if quota + sum(q or 0 for q in others) > 100:
+                self.add_error(
+                    "quota_proprieta",
+                    _("The ownership shares of the equipment exceed 100%"),
+                )
+        return cleaned_data
+
+    class Meta:
+        model = LaboratorioAttrezzaturaProgetto
+        fields = ["anagrafica_progetto", "quota_proprieta"]
+        labels = {
+            "anagrafica_progetto": _("Project"),
+            "quota_proprieta": _("Ownership share (%)"),
+        }
+
+
+class LaboratorioAttrezzatureManutenzioniForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["tipo_manutenzione"].required = True
+        self.fields["costo"].validators.append(MinValueValidator(0))
+        self.fields["costo"].widget.attrs["min"] = 0
+
+    class Meta:
+        model = LaboratorioAttrezzatureManutenzioni
+        fields = [
+            "tipo_manutenzione",
+            "data_prevista",
+            "data_effettiva",
+            "ente",
+            "costo",
+            "descrizione",
+            "doc_certificazione",
+        ]
+        labels = {
+            "tipo_manutenzione": _("Maintenance type"),
+            "data_prevista": _("Planned date"),
+            "data_effettiva": _("Actual date"),
+            "ente": _("Performed by"),
+            "costo": _("Cost (EUR)"),
+            "descrizione": _("Description"),
+            "doc_certificazione": _("Certification document"),
+        }
+        widgets = {
+            "data_prevista": _date_widget(),
+            "data_effettiva": _date_widget(),
+            "descrizione": forms.Textarea(attrs={"rows": 3}),
+        }
+
+
+class LaboratorioServiziAccreditamentoForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["tipo_accreditamento"].required = True
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start = cleaned_data.get("data_inizio")
+        expiry = cleaned_data.get("data_scadenza")
+        if start and expiry and expiry < start:
+            self.add_error(
+                "data_scadenza",
+                _("The expiry date cannot be earlier than the start date"),
+            )
+        return cleaned_data
+
+    class Meta:
+        model = LaboratorioServiziAccreditamento
+        fields = ["tipo_accreditamento", "data_inizio", "data_scadenza"]
+        labels = {
+            "tipo_accreditamento": _("Accreditation"),
+            "data_inizio": _("Start date"),
+            "data_scadenza": _("Expiry date"),
+        }
+        widgets = {
+            "data_inizio": _date_widget(),
+            "data_scadenza": _date_widget(),
+        }
+
+
+class LaboratorioComitatoGestioneForm(DateRangeValidationMixin, forms.ModelForm):
+    """Periodo di un membro del comitato di gestione (la persona non cambia)."""
+
+    class Meta:
+        model = LaboratorioComitatoGestione
+        fields = ["data_inizio", "data_fine"]
+        labels = {
+            "data_inizio": _("Start date"),
+            "data_fine": _("End date"),
+        }
+        widgets = {
+            "data_inizio": _date_widget(),
+            "data_fine": _date_widget(),
+        }
+
+
+class LaboratorioComitatoGestioneNewForm(
+    DateRangeValidationMixin, ChoosenPersonForm
+):
+    """Nuovo membro del comitato di gestione: persona interna e periodo."""
+
+    data_inizio = forms.DateField(
+        label=_("Start date"), required=False, widget=_date_widget()
+    )
+    data_fine = forms.DateField(
+        label=_("End date"), required=False, widget=_date_widget()
+    )

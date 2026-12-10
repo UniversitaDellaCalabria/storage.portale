@@ -20,6 +20,7 @@ from .models import (
     LaboratorioAffiliati,
     LaboratorioAnagraficaAttrezzature,
     LaboratorioAttrezzature,
+    LaboratorioComitatoGestione,
     LaboratorioDatiBase,
     LaboratorioDatiErc1,
     LaboratorioDipartimenti,
@@ -50,6 +51,7 @@ SECTIONS = {
     "affiliates": ("laboratorioaffiliati_set", LaboratorioAffiliati),
     "responsibles": ("laboratorioresponsabile_set", LaboratorioResponsabile),
     "equipment": ("laboratorioattrezzature_set", LaboratorioAttrezzature),
+    "committee": ("laboratoriocomitatogestione_set", LaboratorioComitatoGestione),
 }
 
 
@@ -104,6 +106,7 @@ def _changed_fields(model, obj, snap):
             continue
         if not _same(_current_value(obj, f), _snapshot_value(f, snap[f.name])):
             changed[f.name] = _field_display(f, snap[f.name])
+    changed.update(_nested_changed_fields(model, obj, snap))
     return changed
 
 
@@ -111,11 +114,82 @@ def _risk_label(row):
     return _get(row, "tipo_rischio", "tipo_rischio_it") or "-"
 
 
+def _project_label(row):
+    name = _get(row, "anagrafica_progetto", "nome_progetto") or "-"
+    quota = row.get("quota_proprieta")
+    return f"{name} ({quota}%)" if quota is not None else name
+
+
+def _maintenance_label(row):
+    kind = _get(row, "tipo_manutenzione", "tipo") or "-"
+    when = _date(row.get("data_effettiva") or row.get("data_prevista"))
+    return f"{kind} ({when.strftime('%d/%m/%Y')})" if when else kind
+
+
+def _accreditation_label(row):
+    kind = _get(row, "tipo_accreditamento", "tipo") or "-"
+    expiry = _date(row.get("data_scadenza"))
+    return f"{kind} ({expiry.strftime('%d/%m/%Y')})" if expiry else kind
+
+
+# righe annidate nello snapshot (vedi snapshot_exporter.NESTED_RELATIONS) che
+# si confrontano come un unico campo della riga padre:
+# {modello padre: ((relazione inversa, etichetta di una riga pubblicata), ...)}
+NESTED_COMPARE = {
+    LaboratorioAttrezzature: (("rischi", _risk_label),),
+    LaboratorioAnagraficaAttrezzature: (
+        ("progetti", _project_label),
+        ("manutenzioni", _maintenance_label),
+    ),
+    LaboratorioServizi: (("accreditamenti", _accreditation_label),),
+}
+
+
+def _nested_signature(model, parent_fk, values):
+    """Contenuto di una riga annidata, confrontabile (senza id e campi tecnici)."""
+    out = []
+    for f in model._meta.concrete_fields:
+        if f.name in IGNORED_FIELDS or f.name == parent_fk:
+            continue
+        value = values(f)
+        out.append((f.name, None if _empty(value) else value))
+    return tuple(out)
+
+
+def _nested_changed_fields(model, obj, snap):
+    """
+    {relazione: righe pubblicate} per le righe annidate (es. i rischi di
+    un'attrezzatura) diverse da quelle attuali. Le relazioni assenti nello
+    snapshot (esportato prima che esistessero) non si confrontano.
+    """
+    changed = {}
+    for name, label in NESTED_COMPARE.get(model, ()):
+        if name not in snap:
+            continue
+        rel = obj._meta.get_field(name)
+        child, parent_fk = rel.related_model, rel.field.name
+        published = [r for r in snap.get(name) or [] if isinstance(r, dict)]
+        current = sorted(
+            _nested_signature(child, parent_fk, lambda f, o=o: _current_value(o, f))
+            for o in getattr(obj, name).all()
+        )
+        published_sig = sorted(
+            _nested_signature(
+                child, parent_fk, lambda f, r=r: _snapshot_value(f, r.get(f.name))
+            )
+            for r in published
+        )
+        if current != published_sig:
+            changed[name] = ", ".join(sorted(label(r) for r in published)) or None
+    return changed
+
+
 def _equipment_changed_fields(obj, snap):
     """
     Un'attrezzatura e' la riga di LABORATORIO_ATTREZZATURE piu' la sua scheda
-    (anagrafica) e i rischi: si confrontano tutte e tre. I campi della scheda
-    hanno nomi diversi da quelli della riga, quindi stanno nello stesso dict.
+    (anagrafica, con progetti e manutenzioni) e i rischi: si confrontano tutti.
+    I campi della scheda hanno nomi diversi da quelli della riga, quindi stanno
+    nello stesso dict.
     """
     # la FK verso la scheda non si confronta: conta il contenuto della scheda
     # (che puo' essere stata sostituita da una copia, vedi la gestione)
@@ -137,18 +211,7 @@ def _equipment_changed_fields(obj, snap):
             _changed_fields(LaboratorioAnagraficaAttrezzature, item, snap_item)
         )
 
-    if "rischi" in snap:
-        published = snap.get("rischi") or []
-        published_ids = sorted(
-            _get(r, "tipo_rischio", "id") or r.get("tipo_rischio")
-            for r in published
-            if isinstance(r, dict)
-        )
-        current_ids = sorted(obj.rischi.values_list("tipo_rischio_id", flat=True))
-        if published_ids != current_ids:
-            changed["rischi"] = (
-                ", ".join(sorted(_risk_label(r) for r in published)) or None
-            )
+    changed.update(_nested_changed_fields(LaboratorioAttrezzature, obj, snap))
     return changed
 
 
@@ -284,6 +347,10 @@ def _field_display(field, value):
         return None
     if field.is_relation and isinstance(value, dict):
         return _fk_label(field, value)
+    if field.is_relation and field.related_model is LaboratorioDatiBase:
+        # i riferimenti ai laboratori sono salvati solo come id
+        lab = LaboratorioDatiBase.objects.filter(pk=value).only("nome_laboratorio").first()
+        return str(lab) if lab else value
     if isinstance(field, models.BooleanField):
         return bool(value)
     if isinstance(field, models.DateField):

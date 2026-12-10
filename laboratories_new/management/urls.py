@@ -1,6 +1,18 @@
 from django.urls import path
 
 from .views import (
+    laboratory_accreditation_delete,
+    laboratory_accreditation_edit,
+    laboratory_accreditation_new,
+    laboratory_committee_delete,
+    laboratory_committee_edit,
+    laboratory_committee_new,
+    laboratory_equipment_maintenance_delete,
+    laboratory_equipment_maintenance_edit,
+    laboratory_equipment_maintenance_new,
+    laboratory_equipment_project_delete,
+    laboratory_equipment_project_edit,
+    laboratory_equipment_project_new,
     laboratories,
     laboratory,
     laboratory_approve,
@@ -103,6 +115,66 @@ urlpatterns = [
         "laboratories_new/<int:laboratory_id>/equipment/<int:data_id>/delete/",
         laboratory_equipment_delete,
         name="laboratory-equipment-delete",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/committee/new/",
+        laboratory_committee_new,
+        name="laboratory-committee-new",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/committee/<int:data_id>/",
+        laboratory_committee_edit,
+        name="laboratory-committee-edit",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/committee/<int:data_id>/delete/",
+        laboratory_committee_delete,
+        name="laboratory-committee-delete",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/services/<int:service_id>/accreditations/new/",
+        laboratory_accreditation_new,
+        name="laboratory-accreditation-new",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/services/<int:service_id>/accreditations/<int:data_id>/",
+        laboratory_accreditation_edit,
+        name="laboratory-accreditation-edit",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/services/<int:service_id>/accreditations/<int:data_id>/delete/",
+        laboratory_accreditation_delete,
+        name="laboratory-accreditation-delete",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/equipment/<int:equipment_id>/projects/new/",
+        laboratory_equipment_project_new,
+        name="laboratory-equipment-project-new",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/equipment/<int:equipment_id>/projects/<int:data_id>/",
+        laboratory_equipment_project_edit,
+        name="laboratory-equipment-project-edit",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/equipment/<int:equipment_id>/projects/<int:data_id>/delete/",
+        laboratory_equipment_project_delete,
+        name="laboratory-equipment-project-delete",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/equipment/<int:equipment_id>/maintenances/new/",
+        laboratory_equipment_maintenance_new,
+        name="laboratory-equipment-maintenance-new",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/equipment/<int:equipment_id>/maintenances/<int:data_id>/",
+        laboratory_equipment_maintenance_edit,
+        name="laboratory-equipment-maintenance-edit",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/equipment/<int:equipment_id>/maintenances/<int:data_id>/delete/",
+        laboratory_equipment_maintenance_delete,
+        name="laboratory-equipment-maintenance-delete",
     ),
     # Personale di ricerca (LaboratorioAffiliati)
     path(

@@ -50,6 +50,11 @@ def snapshot_to_obj(data: dict, published=False):
     obj.erc0 = to_ns(data.get("laboratoriodatierc1_set", []))
     obj.ubicazione = to_ns(data.get("laboratorioubicazione_set", []))
     obj.servizi_offerti = to_ns(data.get("laboratorioservizi_set", []))
+    obj.comitato = to_ns(
+        _parse_dates(
+            data.get("laboratoriocomitatogestione_set", []), "data_inizio", "data_fine"
+        )
+    )
     obj.attrezzature = to_ns(
         _parse_dates(
             data.get("laboratorioattrezzature_set", []), "data_inizio", "data_fine"

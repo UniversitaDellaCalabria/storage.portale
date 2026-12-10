@@ -335,6 +335,59 @@
     .lab-equipment-meta { grid-template-columns: 1fr 1fr; }
   }
 
+  /* Sotto-elenchi (accreditamenti, progetti, manutenzioni) */
+  .lab-equipment-subs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: .75rem 1.5rem;
+    margin-top: .75rem;
+  }
+  .lab-sublist {
+    margin-top: .5rem;
+    font-size: .875rem;
+  }
+  .lab-equipment-subs .lab-sublist { margin-top: 0; }
+  .lab-sublist-title {
+    display: block;
+    font-size: .7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: #5c6f82;
+    margin-bottom: .25rem;
+  }
+  .lab-sublist ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .lab-sublist li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: .25rem .75rem;
+    padding: .35rem .5rem;
+    border-left: 2px solid #e6e9f2;
+    background: #f9fafc;
+  }
+  .lab-sublist li + li { margin-top: .25rem; }
+  .lab-sublist-text { min-width: 0; word-break: break-word; }
+  .lab-sublist-text .badge { font-size: .7rem; border-radius: 2rem; }
+  .lab-sublist-actions {
+    display: flex;
+    gap: .75rem;
+    white-space: nowrap;
+    font-size: .8rem;
+    font-weight: 600;
+  }
+  .lab-sublist-add {
+    display: inline-block;
+    margin-top: .35rem;
+    font-size: .8rem;
+    font-weight: 600;
+  }
+
   /* Modifiche in attesa di approvazione rispetto alla versione pubblicata */
   .field-pending-change { border-left: 4px solid #cc7a00; padding-left: .75rem !important; }
   .lab-row-added > td:first-child, li.lab-row-added { box-shadow: inset 4px 0 0 #008758; }

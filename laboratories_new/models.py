@@ -61,16 +61,22 @@ class LaboratorioTipologiaAttivita(models.Model):
 
 
 class AmbitiS3(models.Model):
-    id = models.AutoField(db_column="ID", primary_key=True)
-    codice = models.CharField(db_column="CODICE", max_length=100, blank=True, null=True)
+    """Aree di innovazione della S3 Calabria 2021-2027."""
+
+    id = models.PositiveSmallIntegerField(db_column="ID", primary_key=True)
+    codice = models.CharField(db_column="CODICE", max_length=8, unique=True)
     denominazione_it = models.CharField(
-        db_column="DENOMINAZIONE_IT", max_length=500, blank=True, null=True
+        db_column="DENOMINAZIONE_IT", max_length=200, unique=True
     )
     denominazione_en = models.CharField(
-        db_column="DENOMINAZIONE_EN", max_length=500, blank=True, null=True
+        db_column="DENOMINAZIONE_EN", max_length=200, blank=True, null=True
     )
-    descrizione_it = models.TextField(db_column="DESCRIZIONE_IT", blank=True, null=True)
-    descrizione_en = models.TextField(db_column="DESCRIZIONE_EN", blank=True, null=True)
+    descrizione_it = models.CharField(
+        db_column="DESCRIZIONE_IT", max_length=400, blank=True, null=True
+    )
+    descrizione_en = models.CharField(
+        db_column="DESCRIZIONE_EN", max_length=400, blank=True, null=True
+    )
     attivo = models.BooleanField(db_column="ATTIVO", default=True)
 
     def __str__(self):
@@ -85,18 +91,14 @@ class TraiettorieS3(models.Model):
     id = models.AutoField(db_column="ID", primary_key=True)
     ambito = models.ForeignKey(
         "AmbitiS3",
-        models.CASCADE,
+        models.PROTECT,
         db_column="ID_AMBITO",
-        blank=True,
-        null=True,
     )
-    numero = models.IntegerField(db_column="NUMERO", blank=True, null=True)
-    codice = models.CharField(db_column="CODICE", max_length=100, blank=True, null=True)
-    denominazione_it = models.CharField(
-        db_column="DENOMINAZIONE_IT", max_length=500, blank=True, null=True
-    )
+    numero = models.PositiveSmallIntegerField(db_column="NUMERO")
+    codice = models.CharField(db_column="CODICE", max_length=12, unique=True)
+    denominazione_it = models.CharField(db_column="DENOMINAZIONE_IT", max_length=400)
     denominazione_en = models.CharField(
-        db_column="DENOMINAZIONE_EN", max_length=500, blank=True, null=True
+        db_column="DENOMINAZIONE_EN", max_length=400, blank=True, null=True
     )
     attiva = models.BooleanField(db_column="ATTIVA", default=True)
 
@@ -107,6 +109,7 @@ class TraiettorieS3(models.Model):
     class Meta:
         managed = False
         db_table = "TRAIETTORIE"
+        unique_together = (("ambito", "numero"),)
 
 
 class LaboratorioDatiBase(models.Model):
@@ -260,7 +263,7 @@ class LaboratorioUbicazione(models.Model):
     )
     note = models.TextField(db_column="NOTE", blank=True, null=True)
     path_file_planimetria = models.CharField(
-        db_column="PATH_FILE_PLANIMETRIA", max_length=1000, blank=True, null=True
+        db_column="PATH_FILE_PLANIMETRIA", max_length=200, blank=True, null=True
     )
     data_inizio = models.DateField(db_column="DATA_INIZIO", blank=True, null=True)
     data_fine = models.DateField(db_column="DATA_FINE", blank=True, null=True)
@@ -488,7 +491,7 @@ class LaboratorioAffiliati(models.Model):
         db_column="NOME_COGNOME", max_length=200, blank=True, null=True
     )
     ente_provenienza = models.CharField(
-        db_column="ENTE_PROVENIENZA", max_length=500, blank=True, null=True
+        db_column="ENTE_PROVENIENZA", max_length=400, blank=True, null=True
     )
     laboratorio_ruolo = models.ForeignKey(
         "LaboratorioRuolo",
@@ -521,10 +524,10 @@ class LaboratorioAffiliati(models.Model):
 class LaboratorioContestoFondo(models.Model):
     id = models.AutoField(db_column="ID", primary_key=True)
     descrizione_it = models.CharField(
-        db_column="DESCRIZIONE_IT", max_length=500, blank=True, null=True
+        db_column="DESCRIZIONE_IT", max_length=400, blank=True, null=True
     )
     descrizione_en = models.CharField(
-        db_column="DESCRIZIONE_EN", max_length=500, blank=True, null=True
+        db_column="DESCRIZIONE_EN", max_length=400, blank=True, null=True
     )
     dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
     id_user_mod = models.ForeignKey(
@@ -608,7 +611,9 @@ class LaboratorioTipoRischio(models.Model):
 
 class LaboratorioAnagraficaAttrezzature(models.Model):
     """Scheda dell'attrezzatura (catalogo); l'assegnazione al laboratorio e'
-    in LaboratorioAttrezzature."""
+    in LaboratorioAttrezzature, i progetti di acquisto in
+    LaboratorioAttrezzaturaProgetto, le manutenzioni in
+    LaboratorioAttrezzatureManutenzioni."""
 
     id = models.AutoField(db_column="ID", primary_key=True)
     descrizione_it = models.TextField(db_column="DESCRIZIONE_IT", blank=True, null=True)
@@ -626,12 +631,15 @@ class LaboratorioAnagraficaAttrezzature(models.Model):
     numero_inventario = models.IntegerField(
         db_column="NUMERO_INVENTARIO", unique=True, blank=True, null=True
     )
-    laboratorio_fondo = models.ForeignKey(
-        LaboratorioFondo,
+    # laboratorio responsabile dell'attrezzatura (non necessariamente quello
+    # in cui e' assegnata, vedi LaboratorioAttrezzature)
+    laboratorio_responsabile = models.ForeignKey(
+        LaboratorioDatiBase,
         models.SET_NULL,
-        db_column="ID_LABORATORIO_FONDO",
+        db_column="ID_LABORATORIO_RESPONSABILE",
         blank=True,
         null=True,
+        related_name="attrezzature_responsabile",
     )
     localizzazione_in_lab = models.CharField(
         db_column="LOCALIZZAZIONE_IN_LAB", max_length=200, blank=True, null=True
@@ -752,3 +760,282 @@ class LaboratorioSnapshot(models.Model):
     @property
     def data(self):
         return json.loads(self.json_laboratorio)
+
+
+# --------------------------------------------------------------------------
+# Progetti di acquisto delle attrezzature
+# --------------------------------------------------------------------------
+
+
+class LaboratorioTipoProgetto(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    descrizione_it = models.CharField(db_column="DESCRIZIONE_IT", max_length=200)
+    descrizione_en = models.CharField(
+        db_column="DESCRIZIONE_EN", max_length=200, blank=True, null=True
+    )
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    def __str__(self):
+        return _by_lang(self.descrizione_it, self.descrizione_en) or ""
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_TIPO_PROGETTO"
+
+
+class LaboratorioAnagraficaProgetto(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    nome_progetto = models.CharField(db_column="NOME_PROGETTO", max_length=400)
+    cup = models.CharField(db_column="CUP", max_length=100, blank=True, null=True)
+    laboratorio_fondo = models.ForeignKey(
+        LaboratorioFondo,
+        models.SET_NULL,
+        db_column="ID_LABORATORIO_FONDO",
+        blank=True,
+        null=True,
+    )
+    tipo_progetto = models.ForeignKey(
+        LaboratorioTipoProgetto,
+        models.PROTECT,
+        db_column="ID_LABORATORIO_TIPO_PROGETTO",
+    )
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    def __str__(self):
+        return f"{self.nome_progetto} (CUP {self.cup})" if self.cup else self.nome_progetto
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_ANAGRAFICA_PROGETTO"
+
+
+class LaboratorioAttrezzaturaProgetto(models.Model):
+    """Progetto con cui e' stata acquistata un'attrezzatura e quota di proprieta'."""
+
+    id = models.AutoField(db_column="ID", primary_key=True)
+    anagrafica_attrezzatura = models.ForeignKey(
+        LaboratorioAnagraficaAttrezzature,
+        models.CASCADE,
+        db_column="ID_LABORATORIO_ANAGRAFICA_ATTREZZATURA",
+        blank=True,
+        null=True,
+        related_name="progetti",
+    )
+    anagrafica_progetto = models.ForeignKey(
+        LaboratorioAnagraficaProgetto,
+        models.PROTECT,
+        db_column="ID_LABORATORIO_ANAGRAFICA_PROGETTO",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+    quota_proprieta = models.PositiveSmallIntegerField(
+        db_column="QUOTA_PROPRIETA", blank=True, null=True
+    )
+    # nel DB e' un INT(11), non una data: non viene valorizzato
+    dt_mod = models.IntegerField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_ANAG_ATTREZZATURA_PROGETTO"
+
+
+# --------------------------------------------------------------------------
+# Manutenzioni delle attrezzature
+# --------------------------------------------------------------------------
+
+
+class LaboratorioTipoManutenzione(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    tipo = models.CharField(db_column="TIPO", max_length=100, blank=True, null=True)
+    descrizione_it = models.TextField(db_column="DESCRIZIONE_IT", blank=True, null=True)
+    descrizione_en = models.TextField(db_column="DESCRIZIONE_EN", blank=True, null=True)
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    def __str__(self):
+        return self.tipo or _by_lang(self.descrizione_it, self.descrizione_en) or ""
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_TIPO_MANUTENZIONE"
+
+
+class LaboratorioAttrezzatureManutenzioni(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    anagrafica_attrezzature = models.ForeignKey(
+        LaboratorioAnagraficaAttrezzature,
+        models.CASCADE,
+        db_column="ID_LABORATORIO_CATALOGO_ATTREZZATURE",
+        blank=True,
+        null=True,
+        related_name="manutenzioni",
+    )
+    tipo_manutenzione = models.ForeignKey(
+        LaboratorioTipoManutenzione,
+        models.PROTECT,
+        db_column="ID_LABORATORIO_TIPO_MANUTENZIONE",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+    data_prevista = models.DateField(db_column="DATA_PREVISTA", blank=True, null=True)
+    data_effettiva = models.DateField(db_column="DATA_EFFETTIVA", blank=True, null=True)
+    descrizione = models.TextField(db_column="DESCRIZIONE", blank=True, null=True)
+    # ente che effettua la manutenzione/taratura
+    ente = models.CharField(db_column="ENTE", max_length=1000, blank=True, null=True)
+    costo = models.DecimalField(
+        db_column="COSTO", max_digits=10, decimal_places=2, blank=True, null=True
+    )
+    doc_certificazione = models.CharField(
+        db_column="DOC_CERTIFICAZIONE", max_length=1000, blank=True, null=True
+    )
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_ATTREZZATURE_MANUTENZIONI"
+
+
+# --------------------------------------------------------------------------
+# Accreditamenti dei servizi
+# --------------------------------------------------------------------------
+
+
+class LaboratorioTipoAccreditamento(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    tipo = models.CharField(db_column="TIPO", max_length=100, blank=True, null=True)
+    ente = models.CharField(db_column="ENTE", max_length=1000, blank=True, null=True)
+    descrizione_it = models.TextField(db_column="DESCRIZIONE_IT", blank=True, null=True)
+    descrizione_en = models.TextField(db_column="DESCRIZIONE_EN", blank=True, null=True)
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    def __str__(self):
+        name = self.tipo or _by_lang(self.descrizione_it, self.descrizione_en) or ""
+        return f"{name} ({self.ente})" if self.ente else name
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_TIPO_ACCREDITAMENTO"
+
+
+class LaboratorioServiziAccreditamento(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    tipo_accreditamento = models.ForeignKey(
+        LaboratorioTipoAccreditamento,
+        models.PROTECT,
+        db_column="ID_LABORATORIO_TIPO_ACCREDITAMENTO",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+    data_inizio = models.DateField(db_column="DATA_INIZIO", blank=True, null=True)
+    data_scadenza = models.DateField(db_column="DATA_SCADENZA", blank=True, null=True)
+    laboratorio_servizi = models.ForeignKey(
+        LaboratorioServizi,
+        models.CASCADE,
+        db_column="ID_LABORATORIO_SERVIZI",
+        blank=True,
+        null=True,
+        related_name="accreditamenti",
+    )
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_SERVIZI_ACCREDITAMENTO"
+
+
+# --------------------------------------------------------------------------
+# Comitato di gestione
+# --------------------------------------------------------------------------
+
+
+class LaboratorioComitatoGestione(models.Model):
+    id = models.AutoField(db_column="ID", primary_key=True)
+    laboratorio_dati_base = models.ForeignKey(
+        LaboratorioDatiBase,
+        models.CASCADE,
+        db_column="ID_LABORATORIO_DATI",
+        blank=True,
+        null=True,
+    )
+    matricola_personale = models.ForeignKey(
+        "addressbook.Personale",
+        models.CASCADE,
+        db_column="ID_PERSONALE_MATRICOLA",
+        blank=True,
+        null=True,
+        to_field="matricola",
+        related_name="+",
+    )
+    data_inizio = models.DateField(db_column="DATA_INIZIO", blank=True, null=True)
+    data_fine = models.DateField(db_column="DATA_FINE", blank=True, null=True)
+    dt_mod = models.DateField(db_column="DT_MOD", blank=True, null=True)
+    id_user_mod = models.ForeignKey(
+        get_user_model(),
+        on_delete=models.SET_NULL,
+        db_column="id_user_mod",
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    class Meta:
+        managed = False
+        db_table = "LABORATORIO_COMITATO_GESTIONE"

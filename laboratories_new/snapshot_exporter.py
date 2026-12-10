@@ -5,7 +5,12 @@ from functools import lru_cache
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, models
 
-from laboratories_new.models import LaboratorioAttrezzature, LaboratorioDatiBase
+from laboratories_new.models import (
+    LaboratorioAnagraficaAttrezzature,
+    LaboratorioAttrezzature,
+    LaboratorioDatiBase,
+    LaboratorioServizi,
+)
 
 from addressbook.models import Personale
 from addressbook.utils import add_email_addresses
@@ -19,16 +24,21 @@ MAX_DEPTH = 2  # profondità di espansione delle FK in avanti
 FIELD_WHITELIST = {
     Personale: {"matricola", "id_ab", "nome", "cognome", "middle_name"},
 }
-# profondita' diversa da MAX_DEPTH per le righe di alcune tabelle figlie:
-# attrezzatura -> anagrafica -> fondo -> contesto del fondo
-CHILD_DEPTH = {
-    LaboratorioAttrezzature: 3,
-}
-# tabelle "nipoti" del laboratorio da esportare dentro la riga del padre:
-# {modello figlio: (nome della relazione inversa, ...)}
+# tabelle "nipoti" del laboratorio da esportare dentro la riga del padre,
+# ovunque quel modello compaia nello snapshot:
+# {modello: ((nome della relazione inversa, profondita' delle FK), ...)}
 NESTED_RELATIONS = {
-    LaboratorioAttrezzature: ("rischi",),
+    # attrezzatura -> rischi -> tipo di rischio
+    LaboratorioAttrezzature: (("rischi", MAX_DEPTH),),
+    # scheda -> progetto -> fondo -> contesto del fondo; scheda -> manutenzioni
+    LaboratorioAnagraficaAttrezzature: (("progetti", 3), ("manutenzioni", MAX_DEPTH)),
+    # servizio -> accreditamenti -> tipo di accreditamento
+    LaboratorioServizi: (("accreditamenti", MAX_DEPTH),),
 }
+# relazioni inverse del laboratorio da non esportare: le schede delle
+# attrezzature di cui il laboratorio e' responsabile sono gia' nelle
+# attrezzature assegnate (laboratorioattrezzature_set)
+EXCLUDED_RELATIONS = {"attrezzature_responsabile"}
 
 
 @lru_cache(maxsize=None)
@@ -116,6 +126,11 @@ def _serialize(obj, depth=MAX_DEPTH, skip=()):
             data[f.name] = list(getattr(obj, f.name).values_list("pk", flat=True))
     if isinstance(obj, Personale):
         data["snapshot_email"] = add_email_addresses(obj.cod_fis)
+    for name, nested_depth in NESTED_RELATIONS.get(type(obj), ()):
+        rel = obj._meta.get_field(name)
+        qs = _manager(rel.related_model).filter(**{rel.field.name: obj}).order_by("pk")
+        # la FK verso il padre non si esporta: e' la riga che li contiene
+        data[name] = [_serialize(o, nested_depth, skip=(rel.field.name,)) for o in qs]
     return data
 
 
@@ -126,24 +141,14 @@ def laboratory_full_dict(lab_id):
     # relazioni inverse (tabelle figlie che puntano al laboratorio)
     for rel in lab._meta.related_objects:
         accessor = rel.get_accessor_name()
-        model = rel.related_model
-        qs = _manager(model).filter(**{rel.field.name: lab}).order_by("pk")
-        depth = CHILD_DEPTH.get(model, MAX_DEPTH)
+        if accessor in EXCLUDED_RELATIONS:
+            continue
+        qs = _manager(rel.related_model).filter(**{rel.field.name: lab}).order_by("pk")
         if rel.one_to_many:
-            data[accessor] = [_serialize_child(o, depth) for o in qs]
+            data[accessor] = [_serialize(o) for o in qs]
         elif rel.one_to_one:
             o = qs.first()
-            data[accessor] = _serialize_child(o, depth) if o else None
-    return data
-
-
-def _serialize_child(obj, depth):
-    """Riga di una tabella figlia, con le eventuali tabelle nipoti annidate."""
-    data = _serialize(obj, depth)
-    for name in NESTED_RELATIONS.get(type(obj), ()):
-        rel = obj._meta.get_field(name)
-        qs = _manager(rel.related_model).filter(**{rel.field.name: obj}).order_by("pk")
-        data[name] = [_serialize(o, skip=(rel.field.name,)) for o in qs]
+            data[accessor] = _serialize(o) if o else None
     return data
 
 
