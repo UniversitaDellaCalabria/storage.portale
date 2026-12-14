@@ -46,10 +46,7 @@ def _email(pers):
     return add_email_addresses(pers.cod_fis) if email is _MISSING else email
 
 
-class LaboratoryCommonMixin:
-    def _lang(self):
-        return self.context.get("language", "it")
-
+class LaboratoryCommonMixin(LanguageMixin):
     # --- helper interni ---
     def _director(self, obj):
         """

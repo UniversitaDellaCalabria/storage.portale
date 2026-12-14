@@ -14,14 +14,10 @@ from laboratories_new.models import (
     LaboratorioAttrezzatureManutenzioni,
     LaboratorioComitatoGestione,
     LaboratorioServiziAccreditamento,
-    LaboratorioAnagraficaServizi,
     LaboratorioAnagraficaUbicazioni,
     LaboratorioAttrezzature,
     LaboratorioDatiBase,
     LaboratorioDipartimenti,
-    LaboratorioInfrastruttura,
-    LaboratorioResponsabile,
-    LaboratorioRuolo,
     LaboratorioServizi,
     LaboratorioTipoRischio,
     LaboratorioUbicazione,
@@ -323,26 +319,6 @@ class LaboratorioPersonaleForm(forms.Form):
     laboratory_staff = forms.CharField(label=_("Name and Surname"), max_length=200)
 
 
-class LaboratorioAnagraficaUbicazioniForm(forms.ModelForm):
-    class Meta:
-        model = LaboratorioAnagraficaUbicazioni
-        fields = ["edificio", "piano", "superficie_mq", "descrizione"]
-        labels = {
-            "edificio": _("Building"),
-            "piano": _("Floor"),
-            "superficie_mq": _("Surface (sqm)"),
-            "descrizione": _("Description"),
-        }
-        widgets = {
-            "descrizione": RicercaCRUDCKEditor5EmptyContentWidget(),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["superficie_mq"].validators.append(MinValueValidator(Decimal(0)))
-        self.fields["superficie_mq"].widget.attrs["min"] = 0
-
-
 class LaboratorioServiziForm(DateRangeValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -392,42 +368,6 @@ class LaboratorioServiziForm(DateRangeValidationMixin, forms.ModelForm):
         }
 
 
-class LaboratorioAnagraficaServiziForm(forms.ModelForm):
-    class Meta:
-        model = LaboratorioAnagraficaServizi
-        fields = [
-            "nome_servizio_it",
-            "nome_servizio_en",
-            "descrizione_servizio_it",
-            "descrizione_servizio_en",
-        ]
-        labels = {
-            "nome_servizio_it": _("Name (it)"),
-            "nome_servizio_en": _("Name (en)"),
-            "descrizione_servizio_it": _("Description (it)"),
-            "descrizione_servizio_en": _("Description (en)"),
-        }
-        widgets = {
-            "descrizione_servizio_it": RicercaCRUDCKEditor5EmptyContentWidget(),
-            "descrizione_servizio_en": RicercaCRUDCKEditor5EmptyContentWidget(),
-        }
-
-
-class LaboratorioResponsabileForm(DateRangeValidationMixin, forms.ModelForm):
-    class Meta:
-        model = LaboratorioResponsabile
-        fields = ["laboratorio_ruolo", "data_inizio", "data_fine"]
-        labels = {
-            "laboratorio_ruolo": _("Role"),
-            "data_inizio": _("Start Date"),
-            "data_fine": _("End Date"),
-        }
-        widgets = {
-            "data_inizio": _date_widget(),
-            "data_fine": _date_widget(),
-        }
-
-
 class LaboratorioAffiliatiForm(DateRangeValidationMixin, forms.ModelForm):
     class Meta:
         model = LaboratorioAffiliati
@@ -448,16 +388,6 @@ class LaboratorioAffiliatiForm(DateRangeValidationMixin, forms.ModelForm):
         widgets = {
             "data_inizio": _date_widget(),
             "data_fine": _date_widget(),
-        }
-
-
-class LaboratorioRuoloForm(forms.ModelForm):
-    class Meta:
-        model = LaboratorioRuolo
-        fields = ["descr_ruolo_it", "descr_ruolo_en"]
-        labels = {
-            "descr_ruolo_it": _("Role (it)"),
-            "descr_ruolo_en": _("Role (en)"),
         }
 
 
@@ -510,21 +440,6 @@ class LaboratorioDipartimentiForm(DateRangeValidationMixin, forms.ModelForm):
         widgets = {
             "data_inizio": _date_widget(),
             "data_fine": _date_widget(),
-        }
-
-
-class LaboratorioInfrastrutturaForm(forms.ModelForm):
-    class Meta:
-        model = LaboratorioInfrastruttura
-        fields = ["nome", "descrizione_it", "descrizione_en"]
-        labels = {
-            "nome": _("Name"),
-            "descrizione_it": _("Description (it)"),
-            "descrizione_en": _("Description (en)"),
-        }
-        widgets = {
-            "descrizione_it": RicercaCRUDCKEditor5EmptyContentWidget(),
-            "descrizione_en": RicercaCRUDCKEditor5EmptyContentWidget(),
         }
 
 

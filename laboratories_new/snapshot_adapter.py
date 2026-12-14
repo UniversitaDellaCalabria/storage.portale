@@ -1,4 +1,3 @@
-from datetime import date
 from types import SimpleNamespace
 
 from django.utils.dateparse import parse_date

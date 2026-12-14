@@ -141,10 +141,6 @@ class LaboratoryAccessMixin:
         access = self._access()
         return access["sees_all"] or bool(access["managed_lab_ids"])
 
-    def _can_see_hidden(self, lab_id):
-        access = self._access()
-        return access["sees_all"] or lab_id in access["managed_lab_ids"]
-
     def _management_scope(self):
         """True se la richiesta arriva dalla lista della gestione (?manage=1)."""
         return self.request.query_params.get("manage") in ("1", "true", "True")
