@@ -3,6 +3,21 @@ from types import SimpleNamespace
 
 from django.utils.dateparse import parse_date
 
+from laboratories_new.management.utils import (
+    ROLE_RESEARCH_STAFF,
+    ROLE_SAFETY_MANAGER,
+    ROLE_SCIENTIFIC_DIRECTOR,
+)
+
+# ruoli che non sono personale tecnico: i ruoli riservati (responsabile
+# scientifico e preposto esterni sono righe di LaboratorioAffiliati) e il
+# personale di ricerca
+STAFF_EXCLUDED_ROLES = {
+    ROLE_SCIENTIFIC_DIRECTOR[0],
+    ROLE_SAFETY_MANAGER[0],
+    ROLE_RESEARCH_STAFF[0],
+}
+
 
 class Snap(SimpleNamespace):
     """Come SimpleNamespace, ma un campo mancante vale None invece di AttributeError."""
@@ -30,10 +45,19 @@ def _parse_dates(items, *fields):
     return items
 
 
-def _is_tech(a):
+def _role(a):
     ruolo = a.get("laboratorio_ruolo")
-    descr = (ruolo.get("descr_ruolo_it") if isinstance(ruolo, dict) else "") or ""
-    return "tecnic" in descr.lower()
+    return (ruolo.get("descr_ruolo_it") if isinstance(ruolo, dict) else "") or ""
+
+
+def _is_research(a):
+    return _role(a) == ROLE_RESEARCH_STAFF[0]
+
+
+def _is_tech(a):
+    """Personale tecnico: come nella gestione, ogni ruolo non riservato e
+    diverso da "personale di ricerca" (il ruolo tecnico e' testo libero)."""
+    return _role(a) not in STAFF_EXCLUDED_ROLES
 
 
 def snapshot_to_obj(data: dict, published=False):
@@ -61,8 +85,9 @@ def snapshot_to_obj(data: dict, published=False):
         )
     )
     obj.responsabili = to_ns(responsabili)
+    # una persona puo' avere piu' ruoli: compare in ogni elenco del suo ruolo
     obj.personale_tecnico = to_ns([a for a in affiliati if _is_tech(a)])
-    obj.personale_ricerca = to_ns([a for a in affiliati if not _is_tech(a)])
+    obj.personale_ricerca = to_ns([a for a in affiliati if _is_research(a)])
     obj.dipartimento_principale = to_ns(
         [d for d in dipartimenti if d.get("principale")]
     )

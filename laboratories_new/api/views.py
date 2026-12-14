@@ -61,7 +61,9 @@ from laboratories_new.snapshot_service import (
     published_area_ids,
     published_lab_ids,
 )
+from laboratories_new.snapshot_adapter import STAFF_EXCLUDED_ROLES
 from laboratories_new.management.utils import (
+    ROLE_RESEARCH_STAFF,
     _scientific_directors,
     _still_valid,
     defer_personale_dates,
@@ -319,8 +321,8 @@ class LaboratoriesViewSet(
                         queryset=defer_personale_dates(
                             LaboratorioAffiliati.objects.select_related(
                                 "matricola_personale", "laboratorio_ruolo"
-                            ).exclude(
-                                laboratorio_ruolo__descr_ruolo_it__icontains="tecnic"
+                            ).filter(
+                                laboratorio_ruolo__descr_ruolo_it=ROLE_RESEARCH_STAFF[0]
                             )
                         ),
                         to_attr="personale_ricerca",
@@ -330,7 +332,7 @@ class LaboratoriesViewSet(
                         queryset=LaboratorioAffiliati.objects.select_related(
                             "matricola_personale", "laboratorio_ruolo"
                         )
-                        .filter(laboratorio_ruolo__descr_ruolo_it__icontains="tecnic")
+                        .exclude(laboratorio_ruolo__descr_ruolo_it__in=STAFF_EXCLUDED_ROLES)
                         .only(
                             "laboratorio_dati_base",
                             "matricola_personale__matricola",
@@ -340,6 +342,8 @@ class LaboratoriesViewSet(
                             "matricola_personale__id_ab",
                             "laboratorio_ruolo__descr_ruolo_it",
                             "laboratorio_ruolo__descr_ruolo_en",
+                            "nome_cognome",
+                            "ente_provenienza",
                         ),
                         to_attr="personale_tecnico",
                     ),
@@ -456,7 +460,7 @@ class LaboratoriesViewSet(
                         queryset=LaboratorioAffiliati.objects.select_related(
                             "matricola_personale", "laboratorio_ruolo"
                         )
-                        .exclude(laboratorio_ruolo__descr_ruolo_it__icontains="tecnic")
+                        .filter(laboratorio_ruolo__descr_ruolo_it=ROLE_RESEARCH_STAFF[0])
                         .only(
                             "laboratorio_dati_base",
                             "nome_cognome",
@@ -477,7 +481,7 @@ class LaboratoriesViewSet(
                         queryset=LaboratorioAffiliati.objects.select_related(
                             "matricola_personale", "laboratorio_ruolo"
                         )
-                        .filter(laboratorio_ruolo__descr_ruolo_it__icontains="tecnic")
+                        .exclude(laboratorio_ruolo__descr_ruolo_it__in=STAFF_EXCLUDED_ROLES)
                         .only(
                             "laboratorio_dati_base",
                             "nome_cognome",
@@ -488,6 +492,7 @@ class LaboratoriesViewSet(
                             "matricola_personale__middle_name",
                             "laboratorio_ruolo__descr_ruolo_it",
                             "laboratorio_ruolo__descr_ruolo_en",
+                            "ente_provenienza",
                         ),
                         to_attr="personale_tecnico",
                     ),

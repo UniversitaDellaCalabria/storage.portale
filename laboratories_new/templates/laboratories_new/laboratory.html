@@ -99,6 +99,7 @@
     <a href="#anagraphic">{% trans "Anagraphic" %}</a>
     <a href="#departments">{% trans "Departments" %}</a>
     <a href="#scope">{% trans "ERC Classification" %}</a>
+    <a href="#scientific-director">{% trans "Scientific Director" %}</a>
     <a href="#staff">{% trans "Staff" %}</a>
     <a href="#committee">{% trans "Management committee" %}</a>
     <a href="#locations">{% trans "Locations" %}</a>
@@ -227,6 +228,42 @@
   </div>
   <!-- /ERC -->
 
+  <!-- Scientific Director -->
+  <a id="scientific-director" class="lab-anchor"></a>
+  <div class="card-wrapper card-space">
+    <div class="card card-bg no-after">
+      <div class="card-body">
+        <div class="lab-section-header">
+          <h3>
+            <svg class="icon icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-star-outline"></use></svg>
+            {% trans "Scientific Director" %}
+          </h3>
+          {% if can_edit %}
+            <a href="{% url 'laboratories_new:management:laboratory-scientific-director-edit' laboratory_id=laboratory.pk %}" class="btn btn-primary btn-xs">
+              <svg class="icon icon-xs icon-white" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-pencil"></use></svg>
+              {% if scientific_director %}{% trans "Change" %}{% else %}{% trans "Choose" %}{% endif %}
+            </a>
+          {% endif %}
+        </div>
+        <p class="lab-section-hint">{% trans "Only one internal person, who can be the scientific director of only one laboratory. They can also be a member of the management committee." %}</p>
+        {% if scientific_director %}
+          <div class="lab-holder">
+            <svg class="icon icon-sm icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-user"></use></svg>
+            <strong>{{ scientific_director.label }}</strong>
+            {% if scientific_director.external %}
+              <span class="badge badge-warning ml-2">{% trans "External" %}</span>
+              <small class="text-danger ml-2">{% trans "Replace with an internal person" %}</small>
+            {% endif %}
+          </div>
+        {% else %}
+          <div class="alert alert-warning mb-0" role="alert">{% trans "No scientific director" %}</div>
+        {% endif %}
+        {% include "laboratories_new/blocks/pending_holder.html" with change=pending.scientific_director %}
+      </div>
+    </div>
+  </div>
+  <!-- /Scientific Director -->
+
   <!-- Staff -->
   <a id="staff" class="lab-anchor"></a>
   <div class="card-wrapper card-space">
@@ -237,28 +274,6 @@
             <svg class="icon icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-user"></use></svg>
             {% trans "Staff" %}
           </h3>
-        </div>
-
-        <!-- Scientific Director -->
-        <div class="lab-subsection">
-          <div class="lab-section-header">
-            <h4>{% trans "Scientific Director" %}</h4>
-            {% if can_edit %}
-              <a href="{% url 'laboratories_new:management:laboratory-scientific-director-edit' laboratory_id=laboratory.pk %}" class="btn btn-primary btn-xs">
-                <svg class="icon icon-xs icon-white" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-pencil"></use></svg>
-                {% trans "Edit" %}
-              </a>
-            {% endif %}
-          </div>
-          {% if scientific_director %}
-            <p class="mb-0">
-              <strong>{{ scientific_director.label }}</strong>
-              {% if scientific_director.external %}<span class="badge badge-secondary ml-2">{% trans "External" %}</span>{% endif %}
-            </p>
-          {% else %}
-            <div class="lab-empty">{% trans "No scientific director" %}</div>
-          {% endif %}
-          {% include "laboratories_new/blocks/pending_holder.html" with change=pending.scientific_director %}
         </div>
 
         <!-- Research Staff -->
@@ -363,69 +378,83 @@
           {% endif %}
         </div>
 
-        <!-- Management committee -->
-        <a id="committee" class="lab-anchor"></a>
-        <div class="lab-subsection">
-          <div class="lab-section-header">
-            <h4>
-              {% trans "Management committee" %}
-              <span class="badge badge-pill badge-secondary lab-count">{{ committee|length }}</span>
-            </h4>
-            {% if can_edit %}
-              <a href="{% url 'laboratories_new:management:laboratory-committee-new' laboratory_id=laboratory.pk %}" class="btn btn-success btn-xs">
-                <svg class="icon icon-xs icon-white" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-plus-circle"></use></svg>
-                {% trans "Add new" %}
-              </a>
-            {% endif %}
-          </div>
-          {% if committee or pending.committee_removed %}
-            <div class="table-responsive">
-              <table class="table table-hover lab-table">
-                <thead>
-                  <tr>
-                    <th>{% trans "Name and Surname" %}</th>
-                    <th>{% trans "Period" %}</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for member in committee %}
-                    <tr{% if member.pending_state %} class="lab-row-{{ member.pending_state }}"{% endif %}>
-                      <td>
-                        {% if member.matricola_personale %}{{ member.matricola_personale.cognome }} {{ member.matricola_personale.nome }}{% else %}-{% endif %}
-                        {% if member.data_fine and member.data_fine <= today %}<span class="badge lab-badge-ended ml-2">{% trans "Ended" %}</span>{% endif %}
-                        {% include "laboratories_new/blocks/pending_badge.html" with item=member %}
-                      </td>
-                      <td class="text-nowrap">{{ member.data_inizio|date:"d/m/Y"|default:"-" }} &ndash; {{ member.data_fine|date:"d/m/Y"|default:"-" }}</td>
-                      <td class="lab-row-actions">
-                        <a href="{% url 'laboratories_new:management:laboratory-committee-edit' laboratory_id=laboratory.pk data_id=member.id %}" class="btn btn-outline-primary btn-xs">
-                          <svg class="icon icon-xs icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-pencil"></use></svg>
-                          {% if can_edit %}{% trans "Edit" %}{% else %}{% trans "View" %}{% endif %}
-                        </a>
-                        {% if can_edit %}
-                          <button type="button" class="btn btn-outline-danger btn-xs" data-toggle="modal" data-target="#delete_committee_{{ member.id }}">
-                            <svg class="icon icon-xs icon-danger" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
-                            {% trans "Remove" %}
-                          </button>
-                          {% url 'laboratories_new:management:laboratory-committee-delete' laboratory_id=laboratory.pk data_id=member.id as url_del_cm %}
-                          {% trans "Do you want to delete this committee member?" as msg_del_cm %}
-                          {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_committee_" modal_suffix=member.id message=msg_del_cm url=url_del_cm hide_warning=laboratory.visibile %}
-                        {% endif %}
-                      </td>
-                    </tr>
-                  {% endfor %}
-                  {% include "laboratories_new/blocks/pending_removed_rows.html" with rows=pending.committee_removed colspan=3 %}
-                </tbody>
-              </table>
-            </div>
-          {% else %}
-            <div class="lab-empty">{% trans "No committee members" %}</div>
-          {% endif %}
-        </div>
       </div>
     </div>
   </div>
   <!-- /Staff -->
+
+  <!-- Management committee -->
+  <a id="committee" class="lab-anchor"></a>
+  <div class="card-wrapper card-space">
+    <div class="card card-bg no-after">
+      <div class="card-body">
+        <div class="lab-section-header">
+          <h3>
+            <svg class="icon icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-user"></use></svg>
+            {% trans "Management committee" %}
+            <span class="badge badge-pill {% if committee_active == committee_size %}badge-success{% else %}badge-warning{% endif %} lab-count" title="{% trans 'Current members' %}">{{ committee_active }}/{{ committee_size }}</span>
+          </h3>
+          {% if can_edit %}
+            <a href="{% url 'laboratories_new:management:laboratory-committee-new' laboratory_id=laboratory.pk %}" class="btn btn-success btn-xs">
+              <svg class="icon icon-xs icon-white" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-plus-circle"></use></svg>
+              {% trans "Add new" %}
+            </a>
+          {% endif %}
+        </div>
+        <p class="lab-section-hint">{% blocktrans with size=committee_size %}{{ size }} internal members. In the same period a person can be on the committee of only one laboratory.{% endblocktrans %}</p>
+        {% if committee_active != committee_size %}
+          <div class="alert alert-warning" role="alert">
+            {% blocktrans with size=committee_size n=committee_active %}The management committee must have {{ size }} current members: there are {{ n }} now.{% endblocktrans %}
+          </div>
+        {% endif %}
+        {% if committee or pending.committee_removed %}
+          <div class="table-responsive">
+            <table class="table table-hover lab-table">
+              <thead>
+                <tr>
+                  <th>{% trans "Name and Surname" %}</th>
+                  <th>{% trans "Period" %}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for member in committee %}
+                  <tr{% if member.pending_state %} class="lab-row-{{ member.pending_state }}"{% endif %}>
+                    <td>
+                      {% if member.matricola_personale %}{{ member.matricola_personale.cognome }} {{ member.matricola_personale.nome }}{% else %}-{% endif %}
+                      {% if member.data_fine and member.data_fine <= today %}<span class="badge lab-badge-ended ml-2">{% trans "Ended" %}</span>
+                      {% elif member.data_inizio and member.data_inizio > today %}<span class="badge badge-info ml-2">{% trans "Future" %}</span>{% endif %}
+                      {% include "laboratories_new/blocks/pending_badge.html" with item=member %}
+                    </td>
+                    <td class="text-nowrap">{{ member.data_inizio|date:"d/m/Y"|default:"-" }} &ndash; {{ member.data_fine|date:"d/m/Y"|default:"-" }}</td>
+                    <td class="lab-row-actions">
+                      <a href="{% url 'laboratories_new:management:laboratory-committee-edit' laboratory_id=laboratory.pk data_id=member.id %}" class="btn btn-outline-primary btn-xs">
+                        <svg class="icon icon-xs icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-pencil"></use></svg>
+                        {% if can_edit %}{% trans "Edit" %}{% else %}{% trans "View" %}{% endif %}
+                      </a>
+                      {% if can_edit %}
+                        <button type="button" class="btn btn-outline-danger btn-xs" data-toggle="modal" data-target="#delete_committee_{{ member.id }}">
+                          <svg class="icon icon-xs icon-danger" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
+                          {% trans "Remove" %}
+                        </button>
+                        {% url 'laboratories_new:management:laboratory-committee-delete' laboratory_id=laboratory.pk data_id=member.id as url_del_cm %}
+                        {% trans "Do you want to delete this committee member?" as msg_del_cm %}
+                        {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_committee_" modal_suffix=member.id message=msg_del_cm url=url_del_cm hide_warning=laboratory.visibile %}
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+                {% include "laboratories_new/blocks/pending_removed_rows.html" with rows=pending.committee_removed colspan=3 %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="lab-empty">{% trans "No committee members" %}</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <!-- /Management committee -->
 
   <!-- Locations -->
   <a id="locations" class="lab-anchor"></a>

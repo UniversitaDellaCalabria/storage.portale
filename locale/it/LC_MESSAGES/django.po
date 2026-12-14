@@ -5924,3 +5924,69 @@ msgstr "Le quote di proprietà dell'attrezzatura superano il 100%"
 #: laboratories_new
 msgid "This person is already a member of the committee"
 msgstr "Questa persona è già membro del comitato"
+
+#: laboratories_new/management/utils.py
+#, python-format
+msgid "%(person)s is already the scientific director of the laboratory \"%(laboratory)s\""
+msgstr "%(person)s è già responsabile scientifico del laboratorio \"%(laboratory)s\""
+
+#: laboratories_new/management/views.py
+msgid "This person already has this role in the laboratory"
+msgstr "Questa persona ha già questo ruolo nel laboratorio"
+
+msgid "Change"
+msgstr "Cambia"
+
+msgid "Choose"
+msgstr "Scegli"
+
+msgid "Replace with an internal person"
+msgstr "Da sostituire con una persona interna"
+
+msgid "Current members"
+msgstr "Membri in carica"
+
+msgid "Future"
+msgstr "Futuro"
+
+msgid ""
+"Only one internal person, who can be the scientific director of only one "
+"laboratory. They can also be a member of the management committee."
+msgstr ""
+"Una sola persona interna, che può essere responsabile scientifico di un solo "
+"laboratorio. Può far parte anche del comitato di gestione."
+
+msgid ""
+"%(size)s internal members. In the same period a person can be on the "
+"committee of only one laboratory."
+msgstr ""
+"%(size)s membri interni. Nello stesso periodo una persona può far parte del "
+"comitato di un solo laboratorio."
+
+#, python-format
+msgid ""
+"The management committee must have %(size)s current members: there are "
+"%(n)s now."
+msgstr ""
+"Il comitato di gestione deve avere %(size)s membri in carica: ora sono "
+"%(n)s."
+
+#, python-format
+msgid "%(person)s is already a member of the committee in this period"
+msgstr "%(person)s fa già parte del comitato in questo periodo"
+
+#, python-format
+msgid ""
+"%(person)s is already a member of the management committee of the laboratory "
+"\"%(laboratory)s\" in this period"
+msgstr ""
+"%(person)s fa già parte del comitato di gestione del laboratorio "
+"\"%(laboratory)s\" in questo periodo"
+
+#, python-format
+msgid ""
+"The management committee cannot have more than %(size)s members in the same "
+"period"
+msgstr ""
+"Il comitato di gestione non può avere più di %(size)s membri nello stesso "
+"periodo"

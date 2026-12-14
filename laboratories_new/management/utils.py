@@ -6,7 +6,11 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.db.models import Q
-from laboratories_new.models import LaboratorioDatiBase, LaboratorioResponsabile
+from laboratories_new.models import (
+    LaboratorioComitatoGestione,
+    LaboratorioDatiBase,
+    LaboratorioResponsabile,
+)
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
 
@@ -156,6 +160,121 @@ def _scientific_directors(taxpayer_id):
         laboratorio_ruolo__descr_ruolo_it=ROLE_SCIENTIFIC_DIRECTOR[0],
         matricola_personale__cod_fis__iexact=taxpayer_id,
     )
+
+
+def scientific_director_conflict(person, laboratory=None):
+    """
+    Un responsabile scientifico puo' dirigere un solo laboratorio: ritorna il
+    laboratorio (diverso da `laboratory`) di cui `person` e' gia' responsabile
+    scientifico in corso, oppure None.
+    """
+    qs = LaboratorioResponsabile.objects.filter(
+        _still_valid(),
+        laboratorio_ruolo__descr_ruolo_it=ROLE_SCIENTIFIC_DIRECTOR[0],
+        matricola_personale=person,
+    ).select_related("laboratorio_dati_base")
+    if laboratory is not None:
+        qs = qs.exclude(laboratorio_dati_base=laboratory)
+    other = qs.order_by("-data_inizio", "-id").first()
+    return other.laboratorio_dati_base if other else None
+
+
+def scientific_director_conflict_message(person, other_laboratory):
+    return _(
+        '%(person)s is already the scientific director of the laboratory "%(laboratory)s"'
+    ) % {
+        "person": f"{person.cognome} {person.nome}",
+        "laboratory": other_laboratory,
+    }
+
+
+# --------------------------------------------------------------------------
+# Comitato di gestione: 5 membri interni, ognuno nel comitato di un solo
+# laboratorio nello stesso periodo. I periodi valgono [data_inizio, data_fine):
+# data_fine e' il giorno in cui l'incarico e' gia' chiuso (vedi _not_ended).
+# --------------------------------------------------------------------------
+
+COMMITTEE_SIZE = 5
+
+
+def _overlapping(start, end):
+    """Q per i record il cui periodo si sovrappone a [start, end) (None = aperto)."""
+    q = Q()
+    if end is not None:
+        q &= Q(data_inizio__isnull=True) | Q(data_inizio__lt=end)
+    if start is not None:
+        q &= Q(data_fine__isnull=True) | Q(data_fine__gt=start)
+    return q
+
+
+def _max_concurrent(rows, start, end):
+    """Numero massimo di record di `rows` in corso nello stesso giorno di [start, end)."""
+    start = start or datetime.date.min
+    end = end or datetime.date.max
+    days = {start} | {
+        r.data_inizio for r in rows if r.data_inizio and start < r.data_inizio < end
+    }
+    return max(
+        (
+            sum(
+                1
+                for r in rows
+                if (r.data_inizio is None or r.data_inizio <= day)
+                and (r.data_fine is None or r.data_fine > day)
+            )
+            for day in days
+        ),
+        default=0,
+    )
+
+
+def committee_errors(person, laboratory, start, end, exclude_pk=None):
+    """
+    Errori per l'inserimento (o la modifica, con `exclude_pk`) di `person` nel
+    comitato di `laboratory` nel periodo [start, end):
+
+    - la persona e' gia' nel comitato di questo laboratorio nello stesso periodo;
+    - la persona e' nel comitato di un altro laboratorio nello stesso periodo;
+    - nel periodo il comitato avrebbe piu' di COMMITTEE_SIZE membri.
+    """
+    if end is not None and start is not None and end <= start:
+        # periodo vuoto (chiuso il giorno stesso): nessuna sovrapposizione
+        return []
+    rows = LaboratorioComitatoGestione.objects.filter(_overlapping(start, end))
+    if exclude_pk is not None:
+        rows = rows.exclude(pk=exclude_pk)
+
+    errors = []
+    name = f"{person.cognome} {person.nome}"
+    if rows.filter(laboratorio_dati_base=laboratory, matricola_personale=person).exists():
+        errors.append(
+            _("%(person)s is already a member of the committee in this period")
+            % {"person": name}
+        )
+    other = (
+        rows.filter(matricola_personale=person)
+        .exclude(laboratorio_dati_base=laboratory)
+        .select_related("laboratorio_dati_base")
+        .order_by("data_inizio", "id")
+        .first()
+    )
+    if other is not None:
+        errors.append(
+            _(
+                '%(person)s is already a member of the management committee of the '
+                'laboratory "%(laboratory)s" in this period'
+            )
+            % {"person": name, "laboratory": other.laboratorio_dati_base}
+        )
+    members = list(
+        rows.filter(laboratorio_dati_base=laboratory).only("data_inizio", "data_fine")
+    )
+    if _max_concurrent(members, start, end) + 1 > COMMITTEE_SIZE:
+        errors.append(
+            _("The management committee cannot have more than %(size)s members in the same period")
+            % {"size": COMMITTEE_SIZE}
+        )
+    return errors
 
 
 def _is_user_scientific_director(request, laboratory):

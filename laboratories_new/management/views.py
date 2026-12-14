@@ -84,7 +84,6 @@ from .forms import (
     LaboratorioDatiBaseForm,
     LaboratorioDatiBaseSafetyManagerForm,
     LaboratorioDatiBaseScientificDirectorChoosenPersonForm,
-    LaboratorioDatiBaseScientificDirectorForm,
     LaboratorioDatiErc1Form,
     LaboratorioDipartimentiForm,
     LaboratorioPersonaleForm,
@@ -97,12 +96,17 @@ from .utils import (
     ROLE_RESEARCH_STAFF,
     ROLE_SAFETY_MANAGER,
     ROLE_SCIENTIFIC_DIRECTOR,
+    COMMITTEE_SIZE,
     _get_allowed_department_codes,
     _get_user_roles,
     _is_user_scientific_director,
     _not_ended,
     _still_valid,
+    committee_errors,
     edit_laboratory,
+    is_still_valid,
+    scientific_director_conflict,
+    scientific_director_conflict_message,
 )
 
 logger = logging.getLogger(__name__)
@@ -195,6 +199,34 @@ def _current_role_holder(laboratory, role_descr):
     if external:
         return {"label": external.nome_cognome, "external": True}
     return None
+
+
+def _already_has_role(laboratory, role_descr, person_form):
+    """
+    True se la persona del form (interna o esterna) ha gia' questo ruolo in
+    corso nel laboratorio. Una persona puo' avere piu' ruoli diversi (e stare
+    in piu' laboratori), ma non due volte lo stesso ruolo nello stesso laboratorio.
+    """
+    rows = LaboratorioAffiliati.objects.filter(
+        _not_ended(),
+        laboratorio_dati_base=laboratory,
+        laboratorio_ruolo__descr_ruolo_it__iexact=role_descr,
+    )
+    code = person_form.cleaned_data.get("choosen_person")
+    if code:
+        rows = rows.filter(matricola_personale__matricola=get_personale_matricola(code))
+    else:
+        name = (person_form.cleaned_data.get("laboratory_staff") or "").strip()
+        rows = rows.filter(matricola_personale__isnull=True, nome_cognome__iexact=name)
+    return rows.exists()
+
+
+_ALREADY_HAS_ROLE = _("This person already has this role in the laboratory")
+
+_SCIENTIFIC_DIRECTOR_HINT = _(
+    "Only one internal person, who can be the scientific director of only one "
+    "laboratory. They can also be a member of the management committee."
+)
 
 
 def _close_current_role_holders(request, laboratory, role, today):
@@ -649,6 +681,9 @@ def laboratory(
             "technicians": technicians,
             "equipment": equipment,
             "committee": committee,
+            "committee_size": COMMITTEE_SIZE,
+            # membri in corso oggi: devono essere COMMITTEE_SIZE
+            "committee_active": sum(1 for m in committee if is_still_valid(m)),
             "today": datetime.date.today(),
             "status": laboratory_status(laboratory),
             "approval_requested": approval_requested(laboratory),
@@ -726,10 +761,11 @@ def laboratory_new(request, laboratory=None, my_offices=None, is_validator=False
         allowed_department_codes=allowed_related_departments_codes
     )
 
-    scientific_director_internal_form = (
-        LaboratorioDatiBaseScientificDirectorChoosenPersonForm(required=True)
+    # il responsabile scientifico e' sempre una persona interna (rubrica)
+    scientific_director_form = LaboratorioDatiBaseScientificDirectorChoosenPersonForm(
+        required=True
     )
-    scientific_director_external_form = LaboratorioDatiBaseScientificDirectorForm()
+    person = None
 
     if request.POST:
         form = LaboratorioDatiBaseForm(
@@ -737,17 +773,26 @@ def laboratory_new(request, laboratory=None, my_offices=None, is_validator=False
             files=request.FILES,
             allowed_department_codes=allowed_related_departments_codes,
         )
-
-        if request.POST.get("choosen_scientific_director"):
-            scientific_director_form = (
-                LaboratorioDatiBaseScientificDirectorChoosenPersonForm(
-                    data=request.POST, required=True
+        scientific_director_form = (
+            LaboratorioDatiBaseScientificDirectorChoosenPersonForm(
+                data=request.POST, required=True
+            )
+        )
+        if scientific_director_form.is_valid():
+            # il selettore invia l'alias email (es. "mario.rossi") oppure
+            # l'id_ab: get_personale_matricola gestisce entrambi i casi
+            person = get_object_or_404(
+                _personale_qs(),
+                matricola=get_personale_matricola(
+                    scientific_director_form.cleaned_data["choosen_scientific_director"]
+                ),
+            )
+            other = scientific_director_conflict(person)
+            if other is not None:
+                scientific_director_form.add_error(
+                    "choosen_scientific_director",
+                    scientific_director_conflict_message(person, other),
                 )
-            )
-        else:
-            scientific_director_form = LaboratorioDatiBaseScientificDirectorForm(
-                data=request.POST
-            )
 
         if form.is_valid() and scientific_director_form.is_valid():
             today = datetime.date.today()
@@ -792,39 +837,17 @@ def laboratory_new(request, laboratory=None, my_offices=None, is_validator=False
                     )
                 ]
 
-                # Persona: interna -> LaboratorioResponsabile, esterna -> LaboratorioAffiliati
-                chosen_code = scientific_director_form.cleaned_data.get(
-                    "choosen_scientific_director"
-                )
-                if chosen_code:
-                    # il selettore invia l'alias email (es. "mario.rossi") oppure
-                    # l'id_ab: get_personale_matricola gestisce entrambi i casi
-                    person = get_object_or_404(
-                        _personale_qs(),
-                        matricola=get_personale_matricola(chosen_code),
+                # responsabile scientifico (e, all'inizio, anche preposto alla
+                # sicurezza): persona interna -> LaboratorioResponsabile
+                for role in roles:
+                    LaboratorioResponsabile.objects.create(
+                        laboratorio_dati_base=laboratory,
+                        matricola_personale=person,
+                        laboratorio_ruolo=role,
+                        data_inizio=today,
+                        dt_mod=today,
+                        id_user_mod=request.user,
                     )
-                    for role in roles:
-                        LaboratorioResponsabile.objects.create(
-                            laboratorio_dati_base=laboratory,
-                            matricola_personale=person,
-                            laboratorio_ruolo=role,
-                            data_inizio=today,
-                            dt_mod=today,
-                            id_user_mod=request.user,
-                        )
-                else:
-                    full_name = scientific_director_form.cleaned_data[
-                        "responsabile_scientifico"
-                    ]
-                    for role in roles:
-                        LaboratorioAffiliati.objects.create(
-                            laboratorio_dati_base=laboratory,
-                            nome_cognome=full_name,
-                            laboratorio_ruolo=role,
-                            data_inizio=today,
-                            dt_mod=today,
-                            id_user_mod=request.user,
-                        )
                 # nessuno snapshot: il laboratorio sara' pubblicato all'approvazione
 
             log_action(
@@ -857,8 +880,10 @@ def laboratory_new(request, laboratory=None, my_offices=None, is_validator=False
             "departments_api": reverse("structures:apiv1:departments-list"),
             "teachers_api": reverse("teachers:apiv1:teachers-list"),
             "scientific_director_label": "choosen_scientific_director",
-            "scientific_director_internal_form": scientific_director_internal_form,
-            "scientific_director_external_form": scientific_director_external_form,
+            "scientific_director_form": scientific_director_form,
+            "choosen_scientific_director": (
+                f"{person.cognome} {person.nome}" if person else None
+            ),
         },
     )
 
@@ -907,22 +932,30 @@ def laboratory_scientific_director_edit(
         old_label = f"{scientific_director.cognome} {scientific_director.nome}"
         initial = {"choosen_person": scientific_director.id_ab}
     elif current_external:
+        # responsabile esterno inserito prima che fossero ammessi solo interni:
+        # resta finche' non viene sostituito da una persona interna
         old_label = current_external.nome_cognome
-        initial = {"responsabile_scientifico": old_label}
 
-    external_form = LaboratorioDatiBaseScientificDirectorForm(initial=initial)
-    internal_form = ChoosenPersonForm(initial=initial, required=True)
+    # il responsabile scientifico e' sempre una persona interna (rubrica)
+    form = ChoosenPersonForm(initial=initial, required=True)
 
     if request.POST:
-        internal_form = ChoosenPersonForm(data=request.POST, required=True)
-        external_form = LaboratorioDatiBaseScientificDirectorForm(data=request.POST)
-
-        if request.POST.get("choosen_person"):
-            form = internal_form
-        else:
-            form = external_form
+        form = ChoosenPersonForm(data=request.POST, required=True)
+        scientific_director = None
+        if form.is_valid():
+            scientific_director = get_object_or_404(
+                _personale_qs(),
+                matricola=get_personale_matricola(form.cleaned_data["choosen_person"]),
+            )
+            other = scientific_director_conflict(scientific_director, laboratory)
+            if other is not None:
+                form.add_error(
+                    "choosen_person",
+                    scientific_director_conflict_message(scientific_director, other),
+                )
 
         if form.is_valid():
+            new_label = f"{scientific_director.cognome} {scientific_director.nome}"
             with edit_laboratory(request, laboratory):
                 role = _get_or_create_role(
                     request,
@@ -931,38 +964,18 @@ def laboratory_scientific_director_edit(
                     today,
                 )
 
-                # Chiudo i responsabili scientifici in corso
+                # Chiudo i responsabili scientifici in corso (anche esterni)
                 _close_current_role_holders(request, laboratory, role, today)
 
                 # Creo il nuovo responsabile scientifico
-                if form.cleaned_data.get("choosen_person"):
-                    scientific_director = get_object_or_404(
-                        _personale_qs(),
-                        matricola=get_personale_matricola(
-                            form.cleaned_data["choosen_person"]
-                        ),
-                    )
-                    new_label = (
-                        f"{scientific_director.cognome} {scientific_director.nome}"
-                    )
-                    LaboratorioResponsabile.objects.create(
-                        laboratorio_dati_base=laboratory,
-                        matricola_personale=scientific_director,
-                        laboratorio_ruolo=role,
-                        data_inizio=today,
-                        dt_mod=today,
-                        id_user_mod=request.user,
-                    )
-                else:
-                    new_label = form.cleaned_data["responsabile_scientifico"]
-                    LaboratorioAffiliati.objects.create(
-                        laboratorio_dati_base=laboratory,
-                        nome_cognome=new_label,
-                        laboratorio_ruolo=role,
-                        data_inizio=today,
-                        dt_mod=today,
-                        id_user_mod=request.user,
-                    )
+                LaboratorioResponsabile.objects.create(
+                    laboratorio_dati_base=laboratory,
+                    matricola_personale=scientific_director,
+                    laboratorio_ruolo=role,
+                    data_inizio=today,
+                    dt_mod=today,
+                    id_user_mod=request.user,
+                )
 
             if old_label != new_label:
                 log_action(
@@ -997,14 +1010,14 @@ def laboratory_scientific_director_edit(
 
     return render(
         request,
-        "laboratories_new/laboratory_choose_person.html",
+        "laboratories_new/laboratory_choose_internal_person.html",
         {
             "breadcrumbs": breadcrumbs,
             "laboratory": laboratory,
             "choosen_person": old_label,
-            "external_form": external_form,
-            "internal_form": internal_form,
+            "form": form,
             "item_label": _("Scientific Director"),
+            "hint": _SCIENTIFIC_DIRECTOR_HINT,
             "edit": 1,
             "pending_holder": _pending_holder(laboratory, ROLE_SCIENTIFIC_DIRECTOR[0]),
             "user_roles": _get_user_roles(
@@ -1930,6 +1943,14 @@ def _url(name, **kwargs):
 # --- comitato di gestione -------------------------------------------------
 
 
+def _committee_hint():
+    return _(
+        "%(size)s internal members. In the same period a person can be on the "
+        "committee of only one laboratory."
+    ) % {"size": COMMITTEE_SIZE}
+
+
+
 @login_required
 @can_manage_laboratories
 @can_view_laboratories
@@ -1946,15 +1967,11 @@ def laboratory_committee_new(
                 _personale_qs(),
                 matricola=get_personale_matricola(form.cleaned_data["choosen_person"]),
             )
-            already = LaboratorioComitatoGestione.objects.filter(
-                _not_ended(),
-                laboratorio_dati_base=laboratory,
-                matricola_personale=member,
-            ).exists()
-            if already:
-                form.add_error(
-                    None, _("This person is already a member of the committee")
-                )
+            start = form.cleaned_data["data_inizio"] or datetime.date.today()
+            for error in committee_errors(
+                member, laboratory, start, form.cleaned_data["data_fine"]
+            ):
+                form.add_error(None, error)
 
         def save():
             LaboratorioComitatoGestione.objects.create(
@@ -1988,6 +2005,7 @@ def laboratory_committee_new(
         is_validator=is_validator,
         template="laboratories_new/laboratory_choose_internal_person.html",
         extra={
+            "hint": _committee_hint(),
             "form": form,
             "choosen_person": member,
             "url": reverse("addressbook:apiv1:addressbook-list"),
@@ -2013,6 +2031,15 @@ def laboratory_committee_edit(
         if not _can_write(request, laboratory, my_offices):
             return custom_message(request, _("Permission denied"))
         form = LaboratorioComitatoGestioneForm(instance=member, data=request.POST)
+        if form.is_valid() and member.matricola_personale is not None:
+            for error in committee_errors(
+                member.matricola_personale,
+                laboratory,
+                form.cleaned_data["data_inizio"],
+                form.cleaned_data["data_fine"],
+                exclude_pk=member.pk,
+            ):
+                form.add_error(None, error)
 
         def save():
             obj = form.save(commit=False)
@@ -2042,7 +2069,10 @@ def laboratory_committee_edit(
         my_offices=my_offices,
         is_validator=is_validator,
         pending_row=_annotate_form_with_row(form, laboratory, "committee", member),
-        extra={"subtitle": f"{person.cognome} {person.nome}" if person else None},
+        extra={
+            "subtitle": f"{person.cognome} {person.nome}" if person else None,
+            "hint": _committee_hint(),
+        },
     )
 
 
@@ -2499,6 +2529,11 @@ def laboratory_research_staff_new(
         else:
             form = external_form
 
+        if form.is_valid() and _already_has_role(
+            laboratory, ROLE_RESEARCH_STAFF[0], form
+        ):
+            form.add_error(None, _ALREADY_HAS_ROLE)
+
         if form.is_valid():
             today = datetime.date.today()
 
@@ -2631,6 +2666,15 @@ def laboratory_technical_staff_new(
             person_form = ChoosenPersonForm(data=request.POST, required=True)
         else:
             person_form = LaboratorioPersonaleForm(data=request.POST)
+
+        if (
+            person_form.is_valid()
+            and technician_form.is_valid()
+            and _already_has_role(
+                laboratory, technician_form.cleaned_data["ruolo"], person_form
+            )
+        ):
+            person_form.add_error(None, _ALREADY_HAS_ROLE)
 
         if person_form.is_valid() and technician_form.is_valid():
             today = datetime.date.today()

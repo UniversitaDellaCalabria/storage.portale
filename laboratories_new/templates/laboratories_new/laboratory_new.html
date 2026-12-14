@@ -17,10 +17,14 @@
           {% include "form_template.html" with form=form %}
           <hr />
           <h4 class="h5 font-weight-semibold mb-3">{% trans "Choose one Scientific Director" %}</h4>
+          <p class="lab-section-hint">{% trans "Only one internal person, who can be the scientific director of only one laboratory. They can also be a member of the management committee." %}</p>
           <div class="mt-5">
-            <span class="choosen_scientific_director">
-              {% include "blocks/includes/teacher_tabs.html" with exclude_forms=1 internal_form=scientific_director_internal_form external_form=scientific_director_external_form person_label=scientific_director_label choosen_person=choosen_scientific_director required=1 uid="id_"|add:scientific_director_label|add:"_tabs" %}
-            </span>
+            {% if scientific_director_form.choosen_scientific_director.errors %}
+              <div class="alert alert-danger" role="alert">{{ scientific_director_form.choosen_scientific_director.errors|join:" " }}</div>
+            {% endif %}
+            {# solo persone interne: un responsabile scientifico dirige un solo laboratorio #}
+            {% include "blocks/includes/choose_teacher.html" with choosen_person=choosen_scientific_director person_label=scientific_director_label required=1 include_block="blocks/crud_teacherslist.html" uid="id_"|add:scientific_director_label %}
+            {% include "form_template.html" with form=scientific_director_form %}
             <hr />
           </div>
           <button class="btn btn-success btn-block"

@@ -180,15 +180,6 @@ class LaboratorioDatiBaseForm(forms.ModelForm):
         }
 
 
-class LaboratorioDatiBaseScientificDirectorForm(forms.Form):
-    """Responsabile scientifico esterno (solo nome e cognome)."""
-
-    responsabile_scientifico = forms.CharField(
-        label=_("Name and Surname"),
-        max_length=200,
-    )
-
-
 class LaboratorioDatiBaseSafetyManagerForm(forms.Form):
     """Preposto alla sicurezza esterno (solo nome e cognome)."""
 

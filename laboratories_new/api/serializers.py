@@ -90,32 +90,43 @@ class LaboratoryCommonMixin:
         )
 
     def _people(self, items, obj, tech):
+        """
+        Personale di ricerca o tecnico. Una persona puo' avere piu' ruoli (es.
+        il responsabile scientifico anche come ricercatore): compare in ogni
+        elenco del suo ruolo. Gli affiliati possono essere esterni: in quel
+        caso c'e' solo il nome (e l'ente di provenienza).
+        """
         lang = self._lang()
-        director = self._director(obj)
         out = []
         for p in items:
             pers = p.matricola_personale
-            if not pers or (director and pers.matricola == director.matricola):
+            if pers:
+                person = {"id": str(pers.id_ab), "name": _full_name(pers)}
+            elif p.nome_cognome:
+                person = {"id": None, "name": p.nome_cognome}
+            else:
                 continue
+            extra = {"external": not pers, "institution": p.ente_provenienza}
             if tech:
                 ruolo = p.laboratorio_ruolo
                 out.append(
                     {
-                        "matricola": str(pers.id_ab),
-                        "name": _full_name(pers),
+                        "matricola": person["id"],
+                        "name": person["name"],
                         "ruolo": (
                             _tr(lang, ruolo.descr_ruolo_it, ruolo.descr_ruolo_en)
                             if ruolo
                             else None
                         ),
+                        **extra,
                     }
                 )
             else:
                 out.append(
                     {
-                        "id": str(pers.id_ab),
-                        "name": _full_name(pers),
-                        "email": _email(pers),
+                        **person,
+                        "email": _email(pers) if pers else [],
+                        **extra,
                     }
                 )
         return out
