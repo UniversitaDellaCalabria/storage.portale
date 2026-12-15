@@ -82,20 +82,20 @@ from .forms import (
     LaboratorioComitatoGestioneForm,
     LaboratorioComitatoGestioneNewForm,
     LaboratorioDatiBaseForm,
-    LaboratorioDatiBaseSafetyManagerForm,
     LaboratorioDatiBaseScientificDirectorChoosenPersonForm,
     LaboratorioDatiErc1Form,
     LaboratorioDipartimentiForm,
     LaboratorioPersonaleForm,
-    LaboratorioPersonaleTecnicoForm,
     LaboratorioServiziAccreditamentoForm,
     LaboratorioServiziForm,
     LaboratorioUbicazioneForm,
 )
 from .utils import (
-    ROLE_RESEARCH_STAFF,
+    MANAGEMENT_ROLES,
+    ROLE_RESEARCHER,
     ROLE_SAFETY_MANAGER,
     ROLE_SCIENTIFIC_DIRECTOR,
+    ROLE_TECHNICIAN,
     COMMITTEE_SIZE,
     _get_allowed_department_codes,
     _get_user_roles,
@@ -222,6 +222,17 @@ def _already_has_role(laboratory, role_descr, person_form):
 
 
 _ALREADY_HAS_ROLE = _("This person already has this role in the laboratory")
+
+# organi di gestione: etichette e indicazioni mostrate nelle pagine
+MANAGEMENT_ROLE_LABELS = {
+    "technical-manager": _("Technical Manager"),
+    "safety-officer": _("Safety Officer"),
+    "safety-manager": _("Safety Manager"),
+}
+_MANAGEMENT_ROLE_HINT = _(
+    "Only one internal person for this role. The same person can hold other "
+    "roles in the laboratory."
+)
 
 _SCIENTIFIC_DIRECTOR_HINT = _(
     "Only one internal person, who can be the scientific director of only one "
@@ -375,9 +386,8 @@ def _pending_changes(
     affiliates,
     equipment,
     committee,
-    reserved_roles,
     scientific_director,
-    safety_manager,
+    management_roles,
 ):
     """
     Confronta tabelle e snapshot in corso e annota cio' che va mostrato:
@@ -443,16 +453,14 @@ def _pending_changes(
     _mark(committee, "committee", lambda o: o.pk, _obj_set)
     _mark(researches_erc1, "researches_erc1", lambda r: r["id"], _dict_set)
 
-    # personale tolto: diviso come nella pagina (ricerca / tecnico); i titolari
-    # dei ruoli riservati si confrontano a parte
+    # personale tolto: diviso come nella pagina (ricercatori / tecnici); i
+    # titolari dei ruoli (organi di gestione) si confrontano a parte
     removed_staff = diff["affiliates"]["removed"]
     research_staff_removed = [
-        r for r in removed_staff if r["ruolo"] == ROLE_RESEARCH_STAFF[0]
+        r for r in removed_staff if r["ruolo"] == ROLE_RESEARCHER[0]
     ]
     technicians_removed = [
-        r
-        for r in removed_staff
-        if r["ruolo"] not in reserved_roles | {ROLE_RESEARCH_STAFF[0]}
+        r for r in removed_staff if r["ruolo"] == ROLE_TECHNICIAN[0]
     ]
 
     # i campi che il form non mostra (es. dipartimenti) sono gia' nelle sezioni
@@ -471,7 +479,12 @@ def _pending_changes(
         "scientific_director": _holder_change(
             scientific_director, diff["scientific_director"]
         ),
-        "safety_manager": _holder_change(safety_manager, diff["safety_manager"]),
+        "management_roles": {
+            key: _holder_change(
+                management_roles[key], diff["management_roles"].get(key)
+            )
+            for key in MANAGEMENT_ROLES
+        },
     }
 
 
@@ -566,20 +579,15 @@ def laboratory(
         .order_by("anagrafica_attrezzature__descrizione_it", "id")
     )
 
-    reserved_roles = {ROLE_SCIENTIFIC_DIRECTOR[0], ROLE_SAFETY_MANAGER[0]}
-    research_staff = [
-        a
-        for a in affiliates
-        if a.laboratorio_ruolo
-        and a.laboratorio_ruolo.descr_ruolo_it == ROLE_RESEARCH_STAFF[0]
-    ]
-    technicians = [
-        a
-        for a in affiliates
-        if a.laboratorio_ruolo
-        and a.laboratorio_ruolo.descr_ruolo_it
-        not in reserved_roles | {ROLE_RESEARCH_STAFF[0]}
-    ]
+    def _with_role(role):
+        return [
+            a
+            for a in affiliates
+            if a.laboratorio_ruolo and a.laboratorio_ruolo.descr_ruolo_it == role[0]
+        ]
+
+    research_staff = _with_role(ROLE_RESEARCHER)
+    technicians = _with_role(ROLE_TECHNICIAN)
 
     if request.POST:
         if not _can_write(request, laboratory, my_offices):
@@ -641,7 +649,11 @@ def laboratory(
     affiliates = list(affiliates)
     equipment = list(equipment)
     scientific_director = _current_role_holder(laboratory, ROLE_SCIENTIFIC_DIRECTOR[0])
-    safety_manager = _current_role_holder(laboratory, ROLE_SAFETY_MANAGER[0])
+    # organi di gestione: {chiave: titolare in corso}
+    management_holders = {
+        key: _current_role_holder(laboratory, role[0])
+        for key, role in MANAGEMENT_ROLES.items()
+    }
 
     pending = None
     # modifiche in attesa su un laboratorio gia' pubblicato: si confrontano le
@@ -658,9 +670,8 @@ def laboratory(
             affiliates=affiliates,
             equipment=equipment,
             committee=committee,
-            reserved_roles=reserved_roles,
             scientific_director=scientific_director,
-            safety_manager=safety_manager,
+            management_roles=management_holders,
         )
 
     return render(
@@ -676,7 +687,17 @@ def laboratory(
             "locations": locations,
             "services": services,
             "scientific_director": scientific_director,
-            "safety_manager": safety_manager,
+            "management_roles": [
+                {
+                    "key": key,
+                    "label": MANAGEMENT_ROLE_LABELS[key],
+                    "holder": management_holders[key],
+                    "pending": (
+                        pending["management_roles"].get(key) if pending else None
+                    ),
+                }
+                for key in MANAGEMENT_ROLES
+            ],
             "research_staff": research_staff,
             "technicians": technicians,
             "equipment": equipment,
@@ -1029,19 +1050,36 @@ def laboratory_scientific_director_edit(
     )
 
 
+def _management_role(role_key):
+    """Ruolo degli organi di gestione dalla chiave nell'URL (404 se non esiste)."""
+    role = MANAGEMENT_ROLES.get(role_key)
+    if role is None:
+        raise Http404
+    return role
+
+
 @login_required
 @can_manage_laboratories
 @can_view_laboratories
 @can_edit_laboratories
-def laboratory_safety_manager_edit(
-    request, laboratory_id, laboratory=None, my_offices=None, is_validator=False
+def laboratory_management_role_edit(
+    request,
+    laboratory_id,
+    role_key,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
 ):
+    """
+    Organi di gestione (responsabile tecnico, addetto e preposto alla
+    sicurezza): una sola persona interna per ruolo. La nuova persona sostituisce
+    quella in corso, che viene chiusa con data fine oggi.
+    """
+    role_descr = _management_role(role_key)
+    item_label = MANAGEMENT_ROLE_LABELS[role_key]
     today = datetime.date.today()
 
-    # Ruolo "preposto alla sicurezza"
-    role = LaboratorioRuolo.objects.filter(
-        descr_ruolo_it=ROLE_SAFETY_MANAGER[0]
-    ).first()
+    role = LaboratorioRuolo.objects.filter(descr_ruolo_it=role_descr[0]).first()
 
     # Record attualmente in corso (gia iniziati e non ancora chiusi)
     still_valid = _still_valid(today)
@@ -1067,78 +1105,57 @@ def laboratory_safety_manager_edit(
         )
 
     old_label = None
-    choosen_person = None
     initial = {}
     if current_internal and current_internal.matricola_personale:
-        safety_manager = current_internal.matricola_personale
-        old_label = f"{safety_manager.cognome} {safety_manager.nome}"
-        choosen_person = old_label
-        initial = {"choosen_person": safety_manager.id_ab}
+        holder = current_internal.matricola_personale
+        old_label = f"{holder.cognome} {holder.nome}"
+        initial = {"choosen_person": holder.id_ab}
     elif current_external:
+        # esterno inserito prima che fossero ammessi solo interni: resta
+        # finche' non viene sostituito da una persona interna
         old_label = current_external.nome_cognome
-        initial = {"preposto_sicurezza": old_label}
 
-    external_form = LaboratorioDatiBaseSafetyManagerForm(initial=initial)
-    internal_form = ChoosenPersonForm(initial=initial, required=True)
+    form = ChoosenPersonForm(initial=initial, required=True)
 
     if request.POST:
-        internal_form = ChoosenPersonForm(data=request.POST, required=True)
-        external_form = LaboratorioDatiBaseSafetyManagerForm(data=request.POST)
-
-        if request.POST.get("choosen_person"):
-            form = internal_form
-        else:
-            form = external_form
+        form = ChoosenPersonForm(data=request.POST, required=True)
 
         if form.is_valid():
+            holder = get_object_or_404(
+                _personale_qs(),
+                matricola=get_personale_matricola(form.cleaned_data["choosen_person"]),
+            )
+            new_label = f"{holder.cognome} {holder.nome}"
+
             with edit_laboratory(request, laboratory):
                 role = _get_or_create_role(
-                    request, ROLE_SAFETY_MANAGER[0], ROLE_SAFETY_MANAGER[1], today
+                    request, role_descr[0], role_descr[1], today
                 )
 
-                # Chiudo i preposti in corso
+                # Chiudo i titolari in corso (anche esterni)
                 _close_current_role_holders(request, laboratory, role, today)
 
-                # Creo il nuovo preposto
-                if form.cleaned_data.get("choosen_person"):
-                    safety_manager = get_object_or_404(
-                        _personale_qs(),
-                        matricola=get_personale_matricola(
-                            form.cleaned_data["choosen_person"]
-                        ),
-                    )
-                    new_label = f"{safety_manager.cognome} {safety_manager.nome}"
-                    LaboratorioResponsabile.objects.create(
-                        laboratorio_dati_base=laboratory,
-                        matricola_personale=safety_manager,
-                        laboratorio_ruolo=role,
-                        data_inizio=today,
-                        dt_mod=today,
-                        id_user_mod=request.user,
-                    )
-                else:
-                    new_label = form.cleaned_data["preposto_sicurezza"]
-                    LaboratorioAffiliati.objects.create(
-                        laboratorio_dati_base=laboratory,
-                        nome_cognome=new_label,
-                        laboratorio_ruolo=role,
-                        data_inizio=today,
-                        dt_mod=today,
-                        id_user_mod=request.user,
-                    )
+                LaboratorioResponsabile.objects.create(
+                    laboratorio_dati_base=laboratory,
+                    matricola_personale=holder,
+                    laboratorio_ruolo=role,
+                    data_inizio=today,
+                    dt_mod=today,
+                    id_user_mod=request.user,
+                )
 
             if old_label != new_label:
                 log_action(
                     user=request.user,
                     obj=laboratory,
                     flag=CHANGE,
-                    msg=f"Sostituito preposto sicurezza {old_label} con {new_label}",
+                    msg=f"Sostituito {role_descr[0].lower()} {old_label} con {new_label}",
                 )
 
             messages.add_message(
                 request,
                 messages.SUCCESS,
-                _("Laboratory safety manager edited successfully"),
+                _("%(role)s edited successfully") % {"role": item_label},
             )
             return _redirect_to_laboratory(laboratory_id)
 
@@ -1153,23 +1170,23 @@ def laboratory_safety_manager_edit(
             kwargs={"laboratory_id": laboratory_id},
         ): laboratory.nome_laboratorio,
         reverse(
-            "laboratories_new:management:laboratory-safety-manager-edit",
-            kwargs={"laboratory_id": laboratory_id},
-        ): _("Safety Manager"),
+            "laboratories_new:management:laboratory-management-role-edit",
+            kwargs={"laboratory_id": laboratory_id, "role_key": role_key},
+        ): item_label,
     }
 
     return render(
         request,
-        "laboratories_new/laboratory_choose_person.html",
+        "laboratories_new/laboratory_choose_internal_person.html",
         {
             "breadcrumbs": breadcrumbs,
             "laboratory": laboratory,
-            "choosen_person": choosen_person,
-            "external_form": external_form,
-            "internal_form": internal_form,
-            "item_label": _("Safety Manager"),
+            "choosen_person": old_label,
+            "form": form,
+            "item_label": item_label,
+            "hint": _MANAGEMENT_ROLE_HINT,
             "edit": 1,
-            "pending_holder": _pending_holder(laboratory, ROLE_SAFETY_MANAGER[0]),
+            "pending_holder": _pending_holder(laboratory, role_descr[0]),
             "user_roles": _get_user_roles(
                 request, laboratory, my_offices, is_validator
             ),
@@ -1183,15 +1200,20 @@ def laboratory_safety_manager_edit(
 @can_manage_laboratories
 @can_view_laboratories
 @can_edit_laboratories
-def laboratory_safety_manager_delete(
-    request, laboratory_id, laboratory=None, my_offices=None, is_validator=False
+def laboratory_management_role_delete(
+    request,
+    laboratory_id,
+    role_key,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
 ):
+    role_descr = _management_role(role_key)
+    item_label = MANAGEMENT_ROLE_LABELS[role_key]
     today = datetime.date.today()
     still_valid = _not_ended(today)
 
-    role = LaboratorioRuolo.objects.filter(
-        descr_ruolo_it=ROLE_SAFETY_MANAGER[0]
-    ).first()
+    role = LaboratorioRuolo.objects.filter(descr_ruolo_it=role_descr[0]).first()
 
     # Controllo prima se c'e' qualcosa da chiudere: solo allora si apre la modifica
     # (e quindi lo snapshot) e il laboratorio torna "non visibile"
@@ -1212,14 +1234,18 @@ def laboratory_safety_manager_delete(
             user=request.user,
             obj=laboratory,
             flag=CHANGE,
-            msg=_("Deleted safety manager"),
+            msg=f"Rimosso {role_descr[0].lower()}",
         )
         messages.add_message(
-            request, messages.SUCCESS, _("Safety manager removed successfully")
+            request,
+            messages.SUCCESS,
+            _("%(role)s removed successfully") % {"role": item_label},
         )
     else:
         messages.add_message(
-            request, messages.WARNING, _("No safety manager to remove")
+            request,
+            messages.WARNING,
+            _("No person to remove for %(role)s") % {"role": item_label},
         )
 
     return _redirect_to_laboratory(laboratory_id)
@@ -2510,14 +2536,16 @@ def laboratory_equipment_maintenance_delete(
     )
 
 
-@login_required
-@can_manage_laboratories
-@can_view_laboratories
-@can_edit_laboratories
-def laboratory_research_staff_new(
-    request, laboratory_id, laboratory=None, my_offices=None, is_validator=False
+def _staff_member_new(
+    request, laboratory, my_offices, is_validator, *, role, url_name, item_label,
+    log_msg, success_msg,
 ):
-    researcher = None
+    """
+    Tecnici e ricercatori: persona interna (rubrica) o esterna (solo nome),
+    con ruolo fisso. Piu' persone per ruolo; la stessa persona non puo' avere
+    due volte lo stesso ruolo in corso nel laboratorio.
+    """
+    person = None
     internal_form = ChoosenPersonForm(required=True)
     external_form = LaboratorioPersonaleForm()
 
@@ -2529,57 +2557,39 @@ def laboratory_research_staff_new(
         else:
             form = external_form
 
-        if form.is_valid() and _already_has_role(
-            laboratory, ROLE_RESEARCH_STAFF[0], form
-        ):
+        if form.is_valid() and _already_has_role(laboratory, role[0], form):
             form.add_error(None, _ALREADY_HAS_ROLE)
 
         if form.is_valid():
             today = datetime.date.today()
 
             with edit_laboratory(request, laboratory):
-                role = _get_or_create_role(
-                    request, ROLE_RESEARCH_STAFF[0], ROLE_RESEARCH_STAFF[1], today
-                )
+                lab_role = _get_or_create_role(request, role[0], role[1], today)
 
                 if form.cleaned_data.get("choosen_person"):
-                    researcher = get_object_or_404(
+                    person = get_object_or_404(
                         _personale_qs(),
                         matricola=get_personale_matricola(
                             form.cleaned_data["choosen_person"]
                         ),
                     )
-                    LaboratorioAffiliati.objects.create(
-                        laboratorio_dati_base=laboratory,
-                        matricola_personale=researcher,
-                        nome_cognome=f"{researcher.cognome} {researcher.nome}",
-                        laboratorio_ruolo=role,
-                        data_inizio=today,
-                        dt_mod=today,
-                        id_user_mod=request.user,
-                    )
+                    nome_cognome = f"{person.cognome} {person.nome}"
                 else:
-                    LaboratorioAffiliati.objects.create(
-                        laboratorio_dati_base=laboratory,
-                        matricola_personale=None,
-                        nome_cognome=form.cleaned_data["laboratory_staff"],
-                        laboratorio_ruolo=role,
-                        data_inizio=today,
-                        dt_mod=today,
-                        id_user_mod=request.user,
-                    )
+                    nome_cognome = form.cleaned_data["laboratory_staff"]
 
-            log_action(
-                user=request.user,
-                obj=laboratory,
-                flag=CHANGE,
-                msg=_("Added laboratory researcher"),
-            )
+                LaboratorioAffiliati.objects.create(
+                    laboratorio_dati_base=laboratory,
+                    matricola_personale=person,
+                    nome_cognome=nome_cognome,
+                    laboratorio_ruolo=lab_role,
+                    data_inizio=today,
+                    dt_mod=today,
+                    id_user_mod=request.user,
+                )
 
-            messages.add_message(
-                request, messages.SUCCESS, _("Researcher added successfully")
-            )
-            return _redirect_to_laboratory(laboratory_id)
+            log_action(user=request.user, obj=laboratory, flag=CHANGE, msg=log_msg)
+            messages.add_message(request, messages.SUCCESS, success_msg)
+            return _redirect_to_laboratory(laboratory.pk)
 
         else:  # pragma: no cover
             _show_form_errors(request, form)
@@ -2589,12 +2599,9 @@ def laboratory_research_staff_new(
         reverse("laboratories_new:management:laboratories"): _("Laboratories"),
         reverse(
             "laboratories_new:management:laboratory-edit",
-            kwargs={"laboratory_id": laboratory_id},
+            kwargs={"laboratory_id": laboratory.pk},
         ): laboratory.nome_laboratorio,
-        reverse(
-            "laboratories_new:management:laboratory-research-staff-new",
-            kwargs={"laboratory_id": laboratory_id},
-        ): _("Research Staff"),
+        reverse(url_name, kwargs={"laboratory_id": laboratory.pk}): item_label,
     }
     return render(
         request,
@@ -2602,15 +2609,51 @@ def laboratory_research_staff_new(
         {
             "breadcrumbs": breadcrumbs,
             "laboratory": laboratory,
-            "choosen_person": researcher,
+            "choosen_person": person,
             "internal_form": internal_form,
             "external_form": external_form,
-            "item_label": _("Research Staff Member"),
+            "item_label": item_label,
             "user_roles": _get_user_roles(
                 request, laboratory, my_offices, is_validator
             ),
             "url": reverse("addressbook:apiv1:addressbook-list"),
         },
+    )
+
+
+def _staff_member_delete(request, laboratory, data_id, *, role, log_msg, success_msg):
+    member = get_object_or_404(
+        LaboratorioAffiliati,
+        pk=data_id,
+        laboratorio_dati_base=laboratory,
+        laboratorio_ruolo__descr_ruolo_it=role[0],
+    )
+
+    with edit_laboratory(request, laboratory):
+        member.delete()
+
+    log_action(user=request.user, obj=laboratory, flag=CHANGE, msg=log_msg)
+    messages.add_message(request, messages.SUCCESS, success_msg)
+    return _redirect_to_laboratory(laboratory.pk)
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_research_staff_new(
+    request, laboratory_id, laboratory=None, my_offices=None, is_validator=False
+):
+    return _staff_member_new(
+        request,
+        laboratory,
+        my_offices,
+        is_validator,
+        role=ROLE_RESEARCHER,
+        url_name="laboratories_new:management:laboratory-research-staff-new",
+        item_label=_("Researcher"),
+        log_msg=_("Added laboratory researcher"),
+        success_msg=_("Researcher added successfully"),
     )
 
 
@@ -2627,24 +2670,14 @@ def laboratory_research_staff_delete(
     my_offices=None,
     is_validator=False,
 ):
-    researcher = get_object_or_404(
-        LaboratorioAffiliati,
-        pk=data_id,
-        laboratorio_dati_base=laboratory,
-        laboratorio_ruolo__descr_ruolo_it=ROLE_RESEARCH_STAFF[0],
+    return _staff_member_delete(
+        request,
+        laboratory,
+        data_id,
+        role=ROLE_RESEARCHER,
+        log_msg=_("Deleted researcher"),
+        success_msg=_("Researcher removed successfully"),
     )
-
-    with edit_laboratory(request, laboratory):
-        researcher.delete()
-
-    log_action(
-        user=request.user, obj=laboratory, flag=CHANGE, msg=_("Deleted researcher")
-    )
-
-    messages.add_message(
-        request, messages.SUCCESS, _("Researcher removed successfully")
-    )
-    return _redirect_to_laboratory(laboratory_id)
 
 
 @login_required
@@ -2654,105 +2687,16 @@ def laboratory_research_staff_delete(
 def laboratory_technical_staff_new(
     request, laboratory_id, laboratory=None, my_offices=None, is_validator=False
 ):
-    technician = None
-    internal_form = ChoosenPersonForm(required=True)
-    external_form = LaboratorioPersonaleForm()
-    technician_form = LaboratorioPersonaleTecnicoForm()
-
-    if request.POST:
-        technician_form = LaboratorioPersonaleTecnicoForm(request.POST)
-
-        if request.POST.get("choosen_person"):
-            person_form = ChoosenPersonForm(data=request.POST, required=True)
-        else:
-            person_form = LaboratorioPersonaleForm(data=request.POST)
-
-        if (
-            person_form.is_valid()
-            and technician_form.is_valid()
-            and _already_has_role(
-                laboratory, technician_form.cleaned_data["ruolo"], person_form
-            )
-        ):
-            person_form.add_error(None, _ALREADY_HAS_ROLE)
-
-        if person_form.is_valid() and technician_form.is_valid():
-            today = datetime.date.today()
-            role_descr = technician_form.cleaned_data["ruolo"]
-
-            with edit_laboratory(request, laboratory):
-                # Il ruolo è testo libero nel form: lo cerco o lo creo in anagrafica
-                role = _get_or_create_role(request, role_descr, None, today)
-
-                if person_form.cleaned_data.get("choosen_person"):
-                    technician = get_object_or_404(
-                        _personale_qs(),
-                        matricola=get_personale_matricola(
-                            person_form.cleaned_data["choosen_person"]
-                        ),
-                    )
-                    LaboratorioAffiliati.objects.create(
-                        laboratorio_dati_base=laboratory,
-                        matricola_personale=technician,
-                        nome_cognome=f"{technician.cognome} {technician.nome}",
-                        laboratorio_ruolo=role,
-                        data_inizio=today,
-                        dt_mod=today,
-                        id_user_mod=request.user,
-                    )
-                else:
-                    LaboratorioAffiliati.objects.create(
-                        laboratorio_dati_base=laboratory,
-                        matricola_personale=None,
-                        nome_cognome=person_form.cleaned_data["laboratory_staff"],
-                        laboratorio_ruolo=role,
-                        data_inizio=today,
-                        dt_mod=today,
-                        id_user_mod=request.user,
-                    )
-
-            log_action(
-                user=request.user,
-                obj=laboratory,
-                flag=CHANGE,
-                msg=_("Added laboratory technician"),
-            )
-
-            messages.add_message(
-                request, messages.SUCCESS, _("Technician added successfully")
-            )
-            return _redirect_to_laboratory(laboratory_id)
-
-        else:  # pragma: no cover
-            _show_form_errors(request, person_form, technician_form)
-
-    breadcrumbs = {
-        reverse("generics:dashboard"): _("Dashboard"),
-        reverse("laboratories_new:management:laboratories"): _("Laboratories"),
-        reverse(
-            "laboratories_new:management:laboratory-edit",
-            kwargs={"laboratory_id": laboratory_id},
-        ): laboratory.nome_laboratorio,
-        reverse(
-            "laboratories_new:management:laboratory-technical-staff-new",
-            kwargs={"laboratory_id": laboratory_id},
-        ): _("Technical Staff"),
-    }
-    return render(
+    return _staff_member_new(
         request,
-        "laboratories_new/laboratory_technician.html",
-        {
-            "breadcrumbs": breadcrumbs,
-            "laboratory": laboratory,
-            "choosen_person": technician,
-            "internal_form": internal_form,
-            "external_form": external_form,
-            "form": technician_form,
-            "user_roles": _get_user_roles(
-                request, laboratory, my_offices, is_validator
-            ),
-            "url": reverse("addressbook:apiv1:addressbook-list"),
-        },
+        laboratory,
+        my_offices,
+        is_validator,
+        role=ROLE_TECHNICIAN,
+        url_name="laboratories_new:management:laboratory-technical-staff-new",
+        item_label=_("Technician"),
+        log_msg=_("Added laboratory technician"),
+        success_msg=_("Technician added successfully"),
     )
 
 
@@ -2769,30 +2713,14 @@ def laboratory_technical_staff_delete(
     my_offices=None,
     is_validator=False,
 ):
-    # Solo personale tecnico: escludo responsabile, preposto e personale di ricerca
-    reserved = [
-        r[0]
-        for r in (ROLE_SCIENTIFIC_DIRECTOR, ROLE_SAFETY_MANAGER, ROLE_RESEARCH_STAFF)
-    ]
-    technician = get_object_or_404(
-        LaboratorioAffiliati.objects.exclude(
-            laboratorio_ruolo__descr_ruolo_it__in=reserved
-        ),
-        pk=data_id,
-        laboratorio_dati_base=laboratory,
+    return _staff_member_delete(
+        request,
+        laboratory,
+        data_id,
+        role=ROLE_TECHNICIAN,
+        log_msg=_("Deleted technician"),
+        success_msg=_("Technician removed successfully"),
     )
-
-    with edit_laboratory(request, laboratory):
-        technician.delete()
-
-    log_action(
-        user=request.user, obj=laboratory, flag=CHANGE, msg=_("Deleted technician")
-    )
-
-    messages.add_message(
-        request, messages.SUCCESS, _("Technician removed successfully")
-    )
-    return _redirect_to_laboratory(laboratory_id)
 
 
 @login_required

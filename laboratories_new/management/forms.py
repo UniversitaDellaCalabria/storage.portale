@@ -26,7 +26,7 @@ from laboratories_new.models import (
 from research_lines.models import RicercaErc0, RicercaErc1
 from structures.models import DidatticaDipartimento
 
-from .utils import RESERVED_ROLES, _still_valid
+from .utils import _still_valid
 
 
 def _date_widget():
@@ -176,15 +176,6 @@ class LaboratorioDatiBaseForm(forms.ModelForm):
         }
 
 
-class LaboratorioDatiBaseSafetyManagerForm(forms.Form):
-    """Preposto alla sicurezza esterno (solo nome e cognome)."""
-
-    preposto_sicurezza = forms.CharField(
-        label=_("Name and Surname"),
-        max_length=200,
-    )
-
-
 class LaboratorioDatiBaseScientificDirectorChoosenPersonForm(forms.Form):
     """Responsabile scientifico interno, scelto dalla rubrica."""
 
@@ -202,24 +193,6 @@ class LaboratorioAltriDipartimentiForm(forms.Form):
     choosen_department = forms.CharField(
         label=_("Department"), widget=forms.HiddenInput(), required=True
     )
-
-
-class LaboratorioPersonaleTecnicoForm(forms.Form):
-    """Ruolo (testo libero) del personale tecnico."""
-
-    ruolo = forms.CharField(
-        label=_("Role"),
-        # allineato a LaboratorioRuolo.descr_ruolo_it
-        max_length=2000,
-        required=True,
-    )
-
-    def clean_ruolo(self):
-        ruolo = self.cleaned_data["ruolo"].strip()
-        reserved = {r.lower() for pair in RESERVED_ROLES for r in pair}
-        if ruolo.lower() in reserved:
-            raise forms.ValidationError(_("This role is reserved"))
-        return ruolo
 
 
 class LaboratorioDatiErc1Form(forms.Form):

@@ -2,20 +2,7 @@ from types import SimpleNamespace
 
 from django.utils.dateparse import parse_date
 
-from laboratories_new.management.utils import (
-    ROLE_RESEARCH_STAFF,
-    ROLE_SAFETY_MANAGER,
-    ROLE_SCIENTIFIC_DIRECTOR,
-)
-
-# ruoli che non sono personale tecnico: i ruoli riservati (responsabile
-# scientifico e preposto esterni sono righe di LaboratorioAffiliati) e il
-# personale di ricerca
-STAFF_EXCLUDED_ROLES = {
-    ROLE_SCIENTIFIC_DIRECTOR[0],
-    ROLE_SAFETY_MANAGER[0],
-    ROLE_RESEARCH_STAFF[0],
-}
+from laboratories_new.management.utils import ROLE_RESEARCHER, ROLE_TECHNICIAN
 
 
 class Snap(SimpleNamespace):
@@ -50,13 +37,11 @@ def _role(a):
 
 
 def _is_research(a):
-    return _role(a) == ROLE_RESEARCH_STAFF[0]
+    return _role(a) == ROLE_RESEARCHER[0]
 
 
 def _is_tech(a):
-    """Personale tecnico: come nella gestione, ogni ruolo non riservato e
-    diverso da "personale di ricerca" (il ruolo tecnico e' testo libero)."""
-    return _role(a) not in STAFF_EXCLUDED_ROLES
+    return _role(a) == ROLE_TECHNICIAN[0]
 
 
 def snapshot_to_obj(data: dict, published=False):

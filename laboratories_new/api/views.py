@@ -61,9 +61,9 @@ from laboratories_new.snapshot_service import (
     published_area_ids,
     published_lab_ids,
 )
-from laboratories_new.snapshot_adapter import STAFF_EXCLUDED_ROLES
 from laboratories_new.management.utils import (
-    ROLE_RESEARCH_STAFF,
+    ROLE_RESEARCHER,
+    ROLE_TECHNICIAN,
     _scientific_directors,
     _still_valid,
     defer_personale_dates,
@@ -318,7 +318,7 @@ class LaboratoriesViewSet(
                             LaboratorioAffiliati.objects.select_related(
                                 "matricola_personale", "laboratorio_ruolo"
                             ).filter(
-                                laboratorio_ruolo__descr_ruolo_it=ROLE_RESEARCH_STAFF[0]
+                                laboratorio_ruolo__descr_ruolo_it=ROLE_RESEARCHER[0]
                             )
                         ),
                         to_attr="personale_ricerca",
@@ -328,7 +328,7 @@ class LaboratoriesViewSet(
                         queryset=LaboratorioAffiliati.objects.select_related(
                             "matricola_personale", "laboratorio_ruolo"
                         )
-                        .exclude(laboratorio_ruolo__descr_ruolo_it__in=STAFF_EXCLUDED_ROLES)
+                        .filter(laboratorio_ruolo__descr_ruolo_it=ROLE_TECHNICIAN[0])
                         .only(
                             "laboratorio_dati_base",
                             "matricola_personale__matricola",
@@ -456,7 +456,7 @@ class LaboratoriesViewSet(
                         queryset=LaboratorioAffiliati.objects.select_related(
                             "matricola_personale", "laboratorio_ruolo"
                         )
-                        .filter(laboratorio_ruolo__descr_ruolo_it=ROLE_RESEARCH_STAFF[0])
+                        .filter(laboratorio_ruolo__descr_ruolo_it=ROLE_RESEARCHER[0])
                         .only(
                             "laboratorio_dati_base",
                             "nome_cognome",
@@ -477,7 +477,7 @@ class LaboratoriesViewSet(
                         queryset=LaboratorioAffiliati.objects.select_related(
                             "matricola_personale", "laboratorio_ruolo"
                         )
-                        .exclude(laboratorio_ruolo__descr_ruolo_it__in=STAFF_EXCLUDED_ROLES)
+                        .filter(laboratorio_ruolo__descr_ruolo_it=ROLE_TECHNICIAN[0])
                         .only(
                             "laboratorio_dati_base",
                             "nome_cognome",

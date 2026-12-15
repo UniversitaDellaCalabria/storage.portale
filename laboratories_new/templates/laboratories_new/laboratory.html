@@ -100,12 +100,12 @@
     <a href="#departments">{% trans "Departments" %}</a>
     <a href="#scope">{% trans "ERC Classification" %}</a>
     <a href="#scientific-director">{% trans "Scientific Director" %}</a>
-    <a href="#staff">{% trans "Staff" %}</a>
+    <a href="#management-roles">{% trans "Management bodies" %}</a>
+    <a href="#staff">{% trans "Technicians and researchers" %}</a>
     <a href="#committee">{% trans "Management committee" %}</a>
     <a href="#locations">{% trans "Locations" %}</a>
     <a href="#equipment">{% trans "Equipment" %}</a>
     <a href="#services">{% trans "Offered Services" %}</a>
-    <a href="#risks">{% trans "Laboratory Safety" %}</a>
     <a href="#logs">{% trans "Logs" %}</a>
   </nav>
 
@@ -264,6 +264,62 @@
   </div>
   <!-- /Scientific Director -->
 
+  <!-- Management bodies -->
+  <a id="management-roles" class="lab-anchor"></a>
+  <div class="card-wrapper card-space">
+    <div class="card card-bg no-after">
+      <div class="card-body">
+        <div class="lab-section-header">
+          <h3>
+            <svg class="icon icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-locked"></use></svg>
+            {% trans "Management bodies" %}
+          </h3>
+        </div>
+        <p class="lab-section-hint">{% trans "One internal person for each role." %}</p>
+        {% for mr in management_roles %}
+          <div class="lab-subsection">
+            <div class="lab-section-header">
+              <h4>{{ mr.label }}</h4>
+              {% if can_edit %}
+                <div class="lab-row-actions">
+                  <a href="{% url 'laboratories_new:management:laboratory-management-role-edit' laboratory_id=laboratory.pk role_key=mr.key %}" class="btn btn-primary btn-xs">
+                    <svg class="icon icon-xs icon-white" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-pencil"></use></svg>
+                    {% if mr.holder %}{% trans "Change" %}{% else %}{% trans "Choose" %}{% endif %}
+                  </a>
+                  {% if mr.holder %}
+                    <button type="button" class="btn btn-outline-danger btn-xs" data-toggle="modal" data-target="#delete_management_role_{{ forloop.counter }}">
+                      <svg class="icon icon-xs icon-danger" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
+                      {% trans "Remove" %}
+                    </button>
+                  {% endif %}
+                </div>
+                {% if mr.holder %}
+                  {% url 'laboratories_new:management:laboratory-management-role-delete' laboratory_id=laboratory.pk role_key=mr.key as url_del_mr %}
+                  {% blocktrans with role=mr.label asvar msg_del_mr %}Do you want to remove the person assigned to {{ role }}?{% endblocktrans %}
+                  {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_management_role_" modal_suffix=forloop.counter message=msg_del_mr url=url_del_mr hide_warning=laboratory.visibile %}
+                {% endif %}
+              {% endif %}
+            </div>
+            {% if mr.holder %}
+              <div class="lab-holder">
+                <svg class="icon icon-sm icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-user"></use></svg>
+                <strong>{{ mr.holder.label }}</strong>
+                {% if mr.holder.external %}
+                  <span class="badge badge-warning ml-2">{% trans "External" %}</span>
+                  <small class="text-danger ml-2">{% trans "Replace with an internal person" %}</small>
+                {% endif %}
+              </div>
+            {% else %}
+              <div class="lab-empty">{% trans "Not assigned" %}</div>
+            {% endif %}
+            {% include "laboratories_new/blocks/pending_holder.html" with change=mr.pending %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <!-- /Management bodies -->
+
   <!-- Staff -->
   <a id="staff" class="lab-anchor"></a>
   <div class="card-wrapper card-space">
@@ -272,15 +328,16 @@
         <div class="lab-section-header">
           <h3>
             <svg class="icon icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-user"></use></svg>
-            {% trans "Staff" %}
+            {% trans "Technicians and researchers" %}
           </h3>
         </div>
+        <p class="lab-section-hint">{% trans "Internal or external people, more than one for each role." %}</p>
 
         <!-- Research Staff -->
         <div class="lab-subsection">
           <div class="lab-section-header">
             <h4>
-              {% trans "Research Staff" %}
+              {% trans "Researchers" %}
               <span class="badge badge-pill badge-secondary lab-count">{{ research_staff|length }}</span>
             </h4>
             {% if can_edit %}
@@ -319,7 +376,7 @@
               </table>
             </div>
           {% else %}
-            <div class="lab-empty">{% trans "No research staff" %}</div>
+            <div class="lab-empty">{% trans "No researchers" %}</div>
           {% endif %}
         </div>
 
@@ -327,7 +384,7 @@
         <div class="lab-subsection">
           <div class="lab-section-header">
             <h4>
-              {% trans "Technical Staff" %}
+              {% trans "Technicians" %}
               <span class="badge badge-pill badge-secondary lab-count">{{ technicians|length }}</span>
             </h4>
             {% if can_edit %}
@@ -340,13 +397,6 @@
           {% if technicians or pending.technicians_removed %}
             <div class="table-responsive">
               <table class="table table-hover lab-table">
-                <thead>
-                  <tr>
-                    <th>{% trans "Name and Surname" %}</th>
-                    <th>{% trans "Role" %}</th>
-                    <th></th>
-                  </tr>
-                </thead>
                 <tbody>
                   {% for technician in technicians %}
                     <tr{% if technician.pending_state %} class="lab-row-{{ technician.pending_state }}"{% endif %}>
@@ -355,7 +405,6 @@
                         {% if not technician.matricola_personale_id %}<span class="badge badge-secondary ml-2">{% trans "External" %}</span>{% endif %}
                         {% include "laboratories_new/blocks/pending_badge.html" with item=technician %}
                       </td>
-                      <td>{{ technician.laboratorio_ruolo.descr_ruolo_it|default:"-" }}</td>
                       <td class="lab-row-actions">
                         {% if can_edit %}
                           <button type="button" class="btn btn-outline-danger btn-xs" data-toggle="modal" data-target="#delete_technician_{{ technician.id }}">
@@ -369,12 +418,12 @@
                       </td>
                     </tr>
                   {% endfor %}
-                  {% include "laboratories_new/blocks/pending_removed_rows.html" with rows=pending.technicians_removed colspan=3 %}
+                  {% include "laboratories_new/blocks/pending_removed_rows.html" with rows=pending.technicians_removed colspan=2 %}
                 </tbody>
               </table>
             </div>
           {% else %}
-            <div class="lab-empty">{% trans "No technical staff" %}</div>
+            <div class="lab-empty">{% trans "No technicians" %}</div>
           {% endif %}
         </div>
 
@@ -809,55 +858,6 @@
   </div>
   <!-- /Services -->
 
-  <!-- Safety Manager -->
-  <a id="risks" class="lab-anchor"></a>
-  <div class="card-wrapper card-space">
-    <div class="card card-bg no-after">
-      <div class="card-body">
-        <div class="lab-section-header">
-          <h3>
-            <svg class="icon icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-locked"></use></svg>
-            {% trans "Laboratory Safety" %}
-          </h3>
-        </div>
-        <div class="lab-section-header">
-          <h4>{% trans "Safety Manager" %}</h4>
-          {% if can_edit %}
-            <div class="lab-row-actions">
-              <a href="{% url 'laboratories_new:management:laboratory-safety-manager-edit' laboratory_id=laboratory.pk %}" class="btn btn-primary btn-xs">
-                <svg class="icon icon-xs icon-white" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-pencil"></use></svg>
-                {% trans "Edit" %}
-              </a>
-              {% if safety_manager %}
-                <button type="button" class="btn btn-outline-danger btn-xs" data-toggle="modal" data-target="#delete_safety_manager">
-                  <svg class="icon icon-xs icon-danger" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
-                  {% trans "Remove" %}
-                </button>
-              {% endif %}
-            </div>
-            {% if safety_manager %}
-              {% url 'laboratories_new:management:laboratory-safety-manager-delete' laboratory_id=laboratory.pk as url_del_sm %}
-              {% trans "Do you want to delete the safety manager?" as msg_del_sm %}
-              {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_safety_manager" message=msg_del_sm url=url_del_sm hide_warning=laboratory.visibile %}
-            {% endif %}
-          {% endif %}
-        </div>
-        {% if safety_manager %}
-          <p class="mb-2">
-            <strong>{{ safety_manager.label }}</strong>
-            {% if safety_manager.external %}<span class="badge badge-secondary ml-2">{% trans "External" %}</span>{% endif %}
-          </p>
-        {% else %}
-          <div class="lab-empty mb-2">{% trans "No safety manager" %}</div>
-        {% endif %}
-        {% include "laboratories_new/blocks/pending_holder.html" with change=pending.safety_manager %}
-        <small class="form-text text-muted">
-          {% trans "Provide only if different from Scientific Director" %}
-        </small>
-      </div>
-    </div>
-  </div>
-  <!-- /Safety Manager -->
 
   <!-- Logs -->
   <a id="logs" class="lab-anchor"></a>

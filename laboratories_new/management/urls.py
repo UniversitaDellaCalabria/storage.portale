@@ -30,8 +30,8 @@ from .views import (
     laboratory_research_staff_delete,
     laboratory_research_staff_new,
     laboratory_researches_erc1_edit,
-    laboratory_safety_manager_delete,
-    laboratory_safety_manager_edit,
+    laboratory_management_role_delete,
+    laboratory_management_role_edit,
     laboratory_scientific_director_edit,
     laboratory_services_delete,
     laboratory_services_edit,
@@ -52,21 +52,22 @@ urlpatterns = [
         laboratory_delete,
         name="laboratory-delete",
     ),
-    # Responsabile scientifico / preposto alla sicurezza
+    # Responsabile scientifico
     path(
         "laboratories_new/<int:laboratory_id>/scientific-director/",
         laboratory_scientific_director_edit,
         name="laboratory-scientific-director-edit",
     ),
+    # Organi di gestione (responsabile tecnico, addetto e preposto alla sicurezza)
     path(
-        "laboratories_new/<int:laboratory_id>/safety-manager/",
-        laboratory_safety_manager_edit,
-        name="laboratory-safety-manager-edit",
+        "laboratories_new/<int:laboratory_id>/management-roles/<str:role_key>/",
+        laboratory_management_role_edit,
+        name="laboratory-management-role-edit",
     ),
     path(
-        "laboratories_new/<int:laboratory_id>/safety-manager/delete/",
-        laboratory_safety_manager_delete,
-        name="laboratory-safety-manager-delete",
+        "laboratories_new/<int:laboratory_id>/management-roles/<str:role_key>/delete/",
+        laboratory_management_role_delete,
+        name="laboratory-management-role-delete",
     ),
     # LaboratorioDipartimenti (extra)
     path(
@@ -176,7 +177,7 @@ urlpatterns = [
         laboratory_equipment_maintenance_delete,
         name="laboratory-equipment-maintenance-delete",
     ),
-    # Personale di ricerca (LaboratorioAffiliati)
+    # Ricercatori (LaboratorioAffiliati)
     path(
         "laboratories_new/<int:laboratory_id>/research-staff/new/",
         laboratory_research_staff_new,
@@ -187,7 +188,7 @@ urlpatterns = [
         laboratory_research_staff_delete,
         name="laboratory-research-staff-delete",
     ),
-    # Personale tecnico (LaboratorioAffiliati)
+    # Tecnici (LaboratorioAffiliati)
     path(
         "laboratories_new/<int:laboratory_id>/technical-staff/new/",
         laboratory_technical_staff_new,

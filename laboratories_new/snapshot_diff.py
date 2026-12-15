@@ -15,7 +15,7 @@ import json
 
 from django.db import models
 
-from .management.utils import ROLE_SAFETY_MANAGER, ROLE_SCIENTIFIC_DIRECTOR
+from .management.utils import MANAGEMENT_ROLES, ROLE_SCIENTIFIC_DIRECTOR
 from .models import (
     LaboratorioAffiliati,
     LaboratorioAnagraficaAttrezzature,
@@ -359,7 +359,7 @@ def _field_display(field, value):
 
 
 # --------------------------------------------------------------------------
-# titolari dei ruoli (responsabile scientifico, preposto alla sicurezza)
+# titolari dei ruoli (responsabile scientifico, organi di gestione)
 # --------------------------------------------------------------------------
 
 
@@ -473,7 +473,8 @@ def laboratory_pending_changes(laboratory, data, current_rows, today=None):
     Ritorna un dict con:
       fields:   {campo: {"published": valore}}
       <sezione>: vedi diff_rows
-      scientific_director / safety_manager: titolare pubblicato
+      scientific_director: titolare pubblicato
+      management_roles: {chiave: titolare pubblicato} degli organi di gestione
       has_changes: True se c'e' almeno una differenza
     """
     out = {"fields": diff_laboratory_fields(laboratory, data)}
@@ -489,6 +490,10 @@ def laboratory_pending_changes(laboratory, data, current_rows, today=None):
     out["scientific_director"] = published_role_holder(
         data, ROLE_SCIENTIFIC_DIRECTOR[0], today
     )
-    out["safety_manager"] = published_role_holder(data, ROLE_SAFETY_MANAGER[0], today)
+    # organi di gestione: {chiave: titolare pubblicato}
+    out["management_roles"] = {
+        key: published_role_holder(data, role[0], today)
+        for key, role in MANAGEMENT_ROLES.items()
+    }
     out["has_changes"] = has_changes
     return out

@@ -88,7 +88,7 @@ class LaboratoryCommonMixin(LanguageMixin):
 
     def _people(self, items, obj, tech):
         """
-        Personale di ricerca o tecnico. Una persona puo' avere piu' ruoli (es.
+        Ricercatori o tecnici. Una persona puo' avere piu' ruoli (es.
         il responsabile scientifico anche come ricercatore): compare in ogni
         elenco del suo ruolo. Gli affiliati possono essere esterni: in quel
         caso c'e' solo il nome (e l'ente di provenienza).

@@ -14,15 +14,23 @@ from laboratories_new.models import (
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
 
+# Ruoli (LABORATORIO_RUOLO), riconosciuti da DESCR_RUOLO_IT
 ROLE_SCIENTIFIC_DIRECTOR = ("Responsabile scientifico", "Scientific director")
+# organi di gestione: una sola persona interna per ruolo (LaboratorioResponsabile)
+ROLE_TECHNICAL_MANAGER = ("Responsabile tecnico", "Technical manager")
+ROLE_SAFETY_OFFICER = ("Addetto sicurezza", "Safety officer")
 ROLE_SAFETY_MANAGER = ("Preposto alla sicurezza", "Safety manager")
-ROLE_RESEARCH_STAFF = ("Personale di ricerca", "Research staff")
+# tecnici e ricercatori: interni o esterni, piu' persone per ruolo
+# (LaboratorioAffiliati)
+ROLE_RESEARCHER = ("Ricercatore", "Researcher")
+ROLE_TECHNICIAN = ("Tecnico", "Technician")
 
-RESERVED_ROLES = (
-    ROLE_SCIENTIFIC_DIRECTOR,
-    ROLE_SAFETY_MANAGER,
-    ROLE_RESEARCH_STAFF,
-)
+# chiave (usata negli URL e nel confronto con lo snapshot) -> ruolo
+MANAGEMENT_ROLES = {
+    "technical-manager": ROLE_TECHNICAL_MANAGER,
+    "safety-officer": ROLE_SAFETY_OFFICER,
+    "safety-manager": ROLE_SAFETY_MANAGER,
+}
 LOG_REQUESTED_APPROVAL = "Requested approval"
 LOG_APPROVED = "Approved Laboratory"
 
