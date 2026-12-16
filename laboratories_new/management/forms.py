@@ -18,6 +18,7 @@ from laboratories_new.models import (
     LaboratorioAttrezzature,
     LaboratorioDatiBase,
     LaboratorioDipartimenti,
+    LaboratorioRuolo,
     LaboratorioServizi,
     LaboratorioTipoRischio,
     LaboratorioUbicazione,
@@ -26,7 +27,7 @@ from laboratories_new.models import (
 from research_lines.models import RicercaErc0, RicercaErc1
 from structures.models import DidatticaDipartimento
 
-from .utils import _still_valid
+from .utils import NON_AFFILIATE_ROLES, _still_valid
 
 
 def _date_widget():
@@ -56,7 +57,8 @@ class LaboratorioDatiBaseForm(forms.ModelForm):
     Dati base del laboratorio.
 
     allowed_department_codes:
-        None  -> nessuna restrizione (tutti i dipartimenti sono selezionabili)
+        None  -> superuser: nessuna restrizione (tutti i dipartimenti sono
+                 selezionabili) e dipartimento facoltativo
         lista -> solo i dipartimenti con quei codici sono modificabili; con lista
                  vuota l'operatore non può cambiare i dipartimenti (il campo
                  viene mostrato ma disabilitato)
@@ -105,7 +107,9 @@ class LaboratorioDatiBaseForm(forms.ModelForm):
             label=_("Related Department"),
             choices=tuple(department_choices),
             initial=sorted(current_ids),
-            required=True,
+            # facoltativo solo per il superuser: l'operatore vede e gestisce
+            # un laboratorio solo tramite i dipartimenti del suo ufficio
+            required=allowed_department_codes is not None,
             disabled=bool(self.instance.pk) and not self.editable_department_ids,
         )
 
@@ -290,6 +294,28 @@ class LaboratorioUbicazioneForm(DateRangeValidationMixin, forms.ModelForm):
 
 class LaboratorioPersonaleForm(forms.Form):
     laboratory_staff = forms.CharField(label=_("Name and Surname"), max_length=200)
+
+
+class LaboratorioAffiliatoForm(forms.Form):
+    """Ruolo (facoltativo, tra quelli esistenti) ed ente di un affiliato."""
+
+    laboratorio_ruolo = forms.ModelChoiceField(
+        label=_("Role"),
+        queryset=LaboratorioRuolo.objects.none(),
+        required=False,
+        help_text=_(
+            "If the role you need does not exist, contact the administrator."
+        ),
+    )
+    ente_provenienza = forms.CharField(
+        label=_("Home Institution"), max_length=400, required=False
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["laboratorio_ruolo"].queryset = LaboratorioRuolo.objects.exclude(
+            descr_ruolo_it__in=NON_AFFILIATE_ROLES
+        ).order_by("descr_ruolo_it")
 
 
 class LaboratorioServiziForm(DateRangeValidationMixin, forms.ModelForm):

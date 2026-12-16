@@ -28,6 +28,11 @@
             {% include "blocks/includes/teacher_tabs.html" with exclude_forms=1 required=1 include_block=including|default:"blocks/crud_addressbook.html" %}
             <hr />
           </span>
+          {# campi aggiuntivi comuni a interni ed esterni (es. ruolo degli affiliati) #}
+          {% if form %}
+            {% include "form_template.html" with form=form %}
+            <hr />
+          {% endif %}
           {% if user_roles.superuser or user_roles.operator %}
             {% include "laboratories_new/form_submit_warning.html" with active=laboratory.visibile %}
           {% endif %}

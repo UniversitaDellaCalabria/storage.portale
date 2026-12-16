@@ -5,6 +5,7 @@ from .models import (
     LaboratorioAnagraficaProgetto,
     LaboratorioContestoFondo,
     LaboratorioFondo,
+    LaboratorioRuolo,
     LaboratorioTipoAccreditamento,
     LaboratorioTipoManutenzione,
     LaboratorioTipoProgetto,
@@ -37,6 +38,12 @@ class LaboratorioFondoAdmin(_CatalogAdmin):
     list_display = ("nome_fondo_it", "nome_fondo_en", "laboratorio_contesto_fondo")
     list_filter = ("laboratorio_contesto_fondo",)
     search_fields = ("nome_fondo_it", "nome_fondo_en")
+
+
+@admin.register(LaboratorioRuolo)
+class LaboratorioRuoloAdmin(_CatalogAdmin):
+    list_display = ("descr_ruolo_it", "descr_ruolo_en")
+    search_fields = ("descr_ruolo_it", "descr_ruolo_en")
 
 
 @admin.register(LaboratorioTipoProgetto)

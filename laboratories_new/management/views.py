@@ -12,7 +12,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.mail import send_mail
 from django.db import transaction
 from django.http import Http404
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -78,6 +78,7 @@ from .forms import (
     LaboratorioAnagraficaAttrezzatureForm,
     LaboratorioAttrezzaturaProgettoForm,
     LaboratorioAttrezzatureForm,
+    LaboratorioAffiliatoForm,
     LaboratorioAttrezzatureManutenzioniForm,
     LaboratorioComitatoGestioneForm,
     LaboratorioComitatoGestioneNewForm,
@@ -92,6 +93,7 @@ from .forms import (
 )
 from .utils import (
     MANAGEMENT_ROLES,
+    NON_AFFILIATE_ROLES,
     ROLE_RESEARCHER,
     ROLE_SAFETY_MANAGER,
     ROLE_SCIENTIFIC_DIRECTOR,
@@ -462,6 +464,9 @@ def _pending_changes(
     technicians_removed = [
         r for r in removed_staff if r["ruolo"] == ROLE_TECHNICIAN[0]
     ]
+    affiliates_removed = [
+        {**r, "detail": r["ruolo"]} for r in removed_staff if _is_affiliate(r["ruolo"])
+    ]
 
     # i campi che il form non mostra (es. dipartimenti) sono gia' nelle sezioni
     shown_fields = {n for n in diff["fields"] if n in form.fields}
@@ -476,6 +481,7 @@ def _pending_changes(
         "committee_removed": diff["committee"]["removed"],
         "research_staff_removed": research_staff_removed,
         "technicians_removed": technicians_removed,
+        "affiliates_removed": affiliates_removed,
         "scientific_director": _holder_change(
             scientific_director, diff["scientific_director"]
         ),
@@ -588,6 +594,11 @@ def laboratory(
 
     research_staff = _with_role(ROLE_RESEARCHER)
     technicians = _with_role(ROLE_TECHNICIAN)
+    affiliate_members = [
+        a
+        for a in affiliates
+        if _is_affiliate(a.laboratorio_ruolo.descr_ruolo_it if a.laboratorio_ruolo else None)
+    ]
 
     if request.POST:
         if not _can_write(request, laboratory, my_offices):
@@ -700,6 +711,7 @@ def laboratory(
             ],
             "research_staff": research_staff,
             "technicians": technicians,
+            "affiliate_members": affiliate_members,
             "equipment": equipment,
             "committee": committee,
             "committee_size": COMMITTEE_SIZE,
@@ -2637,6 +2649,162 @@ def _staff_member_delete(request, laboratory, data_id, *, role, log_msg, success
     return _redirect_to_laboratory(laboratory.pk)
 
 
+def _is_affiliate(row_role):
+    """Affiliato: nessun ruolo o un ruolo non gestito nelle altre sezioni."""
+    return not row_role or row_role not in NON_AFFILIATE_ROLES
+
+
+def _affiliates_qs(laboratory):
+    return LaboratorioAffiliati.objects.filter(laboratorio_dati_base=laboratory).filter(
+        Q(laboratorio_ruolo__isnull=True)
+        | ~Q(laboratorio_ruolo__descr_ruolo_it__in=NON_AFFILIATE_ROLES)
+    )
+
+
+@login_required
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_affiliates_new(
+    request, laboratory_id, laboratory=None, my_offices=None, is_validator=False
+):
+    """
+    Affiliati: persone interne (rubrica) o esterne (solo nome), con un ruolo
+    facoltativo scelto tra quelli esistenti (i nuovi ruoli li aggiunge
+    l'amministratore). La stessa persona non puo' comparire due volte con lo
+    stesso ruolo tra gli affiliati in corso.
+    """
+    person = None
+    internal_form = ChoosenPersonForm(required=True)
+    external_form = LaboratorioPersonaleForm()
+    affiliate_form = LaboratorioAffiliatoForm()
+
+    if request.POST:
+        internal_form = ChoosenPersonForm(data=request.POST, required=True)
+        external_form = LaboratorioPersonaleForm(data=request.POST)
+        affiliate_form = LaboratorioAffiliatoForm(data=request.POST)
+        if request.POST.get("choosen_person"):
+            form = internal_form
+        else:
+            form = external_form
+
+        if form.is_valid() and affiliate_form.is_valid():
+            role = affiliate_form.cleaned_data["laboratorio_ruolo"]
+            rows = _affiliates_qs(laboratory).filter(
+                _not_ended(), laboratorio_ruolo=role
+            )
+            code = form.cleaned_data.get("choosen_person")
+            if code:
+                rows = rows.filter(
+                    matricola_personale__matricola=get_personale_matricola(code)
+                )
+            else:
+                rows = rows.filter(
+                    matricola_personale__isnull=True,
+                    nome_cognome__iexact=form.cleaned_data["laboratory_staff"].strip(),
+                )
+            if rows.exists():
+                form.add_error(None, _ALREADY_HAS_ROLE)
+
+        if form.is_valid() and affiliate_form.is_valid():
+            today = datetime.date.today()
+
+            if form.cleaned_data.get("choosen_person"):
+                person = get_object_or_404(
+                    _personale_qs(),
+                    matricola=get_personale_matricola(
+                        form.cleaned_data["choosen_person"]
+                    ),
+                )
+                nome_cognome = f"{person.cognome} {person.nome}"
+            else:
+                nome_cognome = form.cleaned_data["laboratory_staff"].strip()
+
+            with edit_laboratory(request, laboratory):
+                LaboratorioAffiliati.objects.create(
+                    laboratorio_dati_base=laboratory,
+                    matricola_personale=person,
+                    nome_cognome=nome_cognome,
+                    ente_provenienza=affiliate_form.cleaned_data["ente_provenienza"]
+                    or None,
+                    laboratorio_ruolo=affiliate_form.cleaned_data["laboratorio_ruolo"],
+                    data_inizio=today,
+                    dt_mod=today,
+                    id_user_mod=request.user,
+                )
+
+            log_action(
+                user=request.user,
+                obj=laboratory,
+                flag=CHANGE,
+                msg=_("Added laboratory affiliate"),
+            )
+            messages.add_message(
+                request, messages.SUCCESS, _("Affiliate added successfully")
+            )
+            return _redirect_to_laboratory(laboratory_id)
+
+        else:  # pragma: no cover
+            _show_form_errors(request, form, affiliate_form)
+
+    breadcrumbs = {
+        reverse("generics:dashboard"): _("Dashboard"),
+        reverse("laboratories_new:management:laboratories"): _("Laboratories"),
+        reverse(
+            "laboratories_new:management:laboratory-edit",
+            kwargs={"laboratory_id": laboratory_id},
+        ): laboratory.nome_laboratorio,
+        reverse(
+            "laboratories_new:management:laboratory-affiliates-new",
+            kwargs={"laboratory_id": laboratory_id},
+        ): _("Affiliate"),
+    }
+    return render(
+        request,
+        "laboratories_new/laboratory_choose_person.html",
+        {
+            "breadcrumbs": breadcrumbs,
+            "laboratory": laboratory,
+            "choosen_person": person,
+            "internal_form": internal_form,
+            "external_form": external_form,
+            "form": affiliate_form,
+            "item_label": _("Affiliate"),
+            "user_roles": _get_user_roles(
+                request, laboratory, my_offices, is_validator
+            ),
+            "url": reverse("addressbook:apiv1:addressbook-list"),
+        },
+    )
+
+
+@login_required
+@require_POST
+@can_manage_laboratories
+@can_view_laboratories
+@can_edit_laboratories
+def laboratory_affiliates_delete(
+    request,
+    laboratory_id,
+    data_id,
+    laboratory=None,
+    my_offices=None,
+    is_validator=False,
+):
+    member = get_object_or_404(_affiliates_qs(laboratory), pk=data_id)
+
+    with edit_laboratory(request, laboratory):
+        member.delete()
+
+    log_action(
+        user=request.user, obj=laboratory, flag=CHANGE, msg=_("Deleted affiliate")
+    )
+    messages.add_message(
+        request, messages.SUCCESS, _("Affiliate removed successfully")
+    )
+    return _redirect_to_laboratory(laboratory_id)
+
+
 @login_required
 @can_manage_laboratories
 @can_view_laboratories
@@ -2898,10 +3066,14 @@ def laboratory_request_approval(
     if laboratory.visibile:
         return custom_message(request, _("Laboratory is already approved"))
 
-    # LaboratorioDipartimenti
-    if not LaboratorioDipartimenti.objects.filter(
-        _still_valid(), laboratorio_dati_base=laboratory
-    ).exists():
+    # LaboratorioDipartimenti: facoltativi solo per il superuser (l'operatore
+    # gestisce il laboratorio tramite i dipartimenti del suo ufficio)
+    if (
+        not request.user.is_superuser
+        and not LaboratorioDipartimenti.objects.filter(
+            _still_valid(), laboratorio_dati_base=laboratory
+        ).exists()
+    ):
         messages.add_message(
             request,
             messages.ERROR,

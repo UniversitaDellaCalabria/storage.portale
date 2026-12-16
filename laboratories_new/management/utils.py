@@ -31,6 +31,19 @@ MANAGEMENT_ROLES = {
     "safety-officer": ROLE_SAFETY_OFFICER,
     "safety-manager": ROLE_SAFETY_MANAGER,
 }
+
+# ruoli gestiti nelle altre sezioni: non assegnabili agli affiliati. Gli
+# affiliati sono le righe di LaboratorioAffiliati senza ruolo o con un ruolo
+# diverso da questi (i ruoli si aggiungono dall'amministrazione)
+NON_AFFILIATE_ROLES = frozenset(
+    role[0]
+    for role in (
+        ROLE_SCIENTIFIC_DIRECTOR,
+        *MANAGEMENT_ROLES.values(),
+        ROLE_RESEARCHER,
+        ROLE_TECHNICIAN,
+    )
+)
 LOG_REQUESTED_APPROVAL = "Requested approval"
 LOG_APPROVED = "Approved Laboratory"
 

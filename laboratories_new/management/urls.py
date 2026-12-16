@@ -27,6 +27,8 @@ from .views import (
     laboratory_locations_new,
     laboratory_new,
     laboratory_request_approval,
+    laboratory_affiliates_delete,
+    laboratory_affiliates_new,
     laboratory_research_staff_delete,
     laboratory_research_staff_new,
     laboratory_researches_erc1_edit,
@@ -187,6 +189,17 @@ urlpatterns = [
         "laboratories_new/<int:laboratory_id>/research-staff/<int:data_id>/delete/",
         laboratory_research_staff_delete,
         name="laboratory-research-staff-delete",
+    ),
+    # Affiliati (LaboratorioAffiliati senza ruolo o con un ruolo non riservato)
+    path(
+        "laboratories_new/<int:laboratory_id>/affiliates/new/",
+        laboratory_affiliates_new,
+        name="laboratory-affiliates-new",
+    ),
+    path(
+        "laboratories_new/<int:laboratory_id>/affiliates/<int:data_id>/delete/",
+        laboratory_affiliates_delete,
+        name="laboratory-affiliates-delete",
     ),
     # Tecnici (LaboratorioAffiliati)
     path(

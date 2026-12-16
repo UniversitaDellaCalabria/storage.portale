@@ -6049,3 +6049,37 @@ msgstr "Nessuna persona da rimuovere per %(role)s"
 #, python-format
 msgid "Do you want to remove the person assigned to %(role)s?"
 msgstr "Vuoi rimuovere la persona assegnata al ruolo %(role)s?"
+
+msgid "Affiliates"
+msgstr "Affiliati"
+
+msgid "Affiliate"
+msgstr "Affiliato"
+
+msgid "No affiliates"
+msgstr "Nessun affiliato"
+
+msgid "Added laboratory affiliate"
+msgstr "Aggiunto affiliato al laboratorio"
+
+msgid "Affiliate added successfully"
+msgstr "Affiliato aggiunto con successo"
+
+msgid "Deleted affiliate"
+msgstr "Eliminato affiliato"
+
+msgid "Affiliate removed successfully"
+msgstr "Affiliato rimosso con successo"
+
+msgid "Do you want to delete this affiliate?"
+msgstr "Vuoi eliminare questo affiliato?"
+
+msgid "If the role you need does not exist, contact the administrator."
+msgstr "Se il ruolo di interesse non esiste, rivolgersi all'amministratore."
+
+msgid ""
+"Internal or external people, with an optional role. If the role you need "
+"does not exist, contact the administrator."
+msgstr ""
+"Persone interne o esterne, con un ruolo facoltativo. Se il ruolo di "
+"interesse non esiste, rivolgersi all'amministratore."
