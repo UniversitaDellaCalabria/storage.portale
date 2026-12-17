@@ -225,21 +225,12 @@ def _already_has_role(laboratory, role_descr, person_form):
 
 _ALREADY_HAS_ROLE = _("This person already has this role in the laboratory")
 
-# organi di gestione: etichette e indicazioni mostrate nelle pagine
+# organi di gestione: etichette mostrate nelle pagine
 MANAGEMENT_ROLE_LABELS = {
     "technical-manager": _("Technical Manager"),
     "safety-officer": _("Safety Officer"),
     "safety-manager": _("Safety Manager"),
 }
-_MANAGEMENT_ROLE_HINT = _(
-    "Only one internal person for this role. The same person can hold other "
-    "roles in the laboratory."
-)
-
-_SCIENTIFIC_DIRECTOR_HINT = _(
-    "Only one internal person, who can be the scientific director of only one "
-    "laboratory. They can also be a member of the management committee."
-)
 
 
 def _close_current_role_holders(request, laboratory, role, today):
@@ -1050,7 +1041,6 @@ def laboratory_scientific_director_edit(
             "choosen_person": old_label,
             "form": form,
             "item_label": _("Scientific Director"),
-            "hint": _SCIENTIFIC_DIRECTOR_HINT,
             "edit": 1,
             "pending_holder": _pending_holder(laboratory, ROLE_SCIENTIFIC_DIRECTOR[0]),
             "user_roles": _get_user_roles(
@@ -1196,7 +1186,6 @@ def laboratory_management_role_edit(
             "choosen_person": old_label,
             "form": form,
             "item_label": item_label,
-            "hint": _MANAGEMENT_ROLE_HINT,
             "edit": 1,
             "pending_holder": _pending_holder(laboratory, role_descr[0]),
             "user_roles": _get_user_roles(
@@ -1966,9 +1955,12 @@ def _save_sub_item(request, laboratory, forms, save, log_msg, success_msg):
     return None
 
 
-def _delete_sub_item(request, laboratory, obj, log_msg, success_msg):
+def _delete_sub_item(request, laboratory, obj, log_msg, success_msg, after=None):
+    """after: eseguita dopo la cancellazione, nella stessa transazione."""
     with edit_laboratory(request, laboratory):
         obj.delete()
+        if after is not None:
+            after()
     log_action(user=request.user, obj=laboratory, flag=CHANGE, msg=log_msg)
     messages.add_message(request, messages.SUCCESS, success_msg)
     return _redirect_to_laboratory(laboratory.pk)
@@ -1979,14 +1971,6 @@ def _url(name, **kwargs):
 
 
 # --- comitato di gestione -------------------------------------------------
-
-
-def _committee_hint():
-    return _(
-        "%(size)s internal members. In the same period a person can be on the "
-        "committee of only one laboratory."
-    ) % {"size": COMMITTEE_SIZE}
-
 
 
 @login_required
@@ -2043,7 +2027,6 @@ def laboratory_committee_new(
         is_validator=is_validator,
         template="laboratories_new/laboratory_choose_internal_person.html",
         extra={
-            "hint": _committee_hint(),
             "form": form,
             "choosen_person": member,
             "url": reverse("addressbook:apiv1:addressbook-list"),
@@ -2109,7 +2092,6 @@ def laboratory_committee_edit(
         pending_row=_annotate_form_with_row(form, laboratory, "committee", member),
         extra={
             "subtitle": f"{person.cognome} {person.nome}" if person else None,
-            "hint": _committee_hint(),
         },
     )
 
@@ -2290,6 +2272,30 @@ def _equipment_item(laboratory, equipment_id):
     return equipment.anagrafica_attrezzature
 
 
+def ripartisci_quote_progetti(item, user=None):
+    """
+    Ripartisce la proprieta' dell'attrezzatura in parti uguali tra i suoi
+    progetti: 1 progetto 100%, 2 progetti 50% ciascuno, e cosi' via. La quota
+    e' un intero: il resto va ai primi progetti inseriti (3 -> 34, 33, 33),
+    cosi' la somma e' sempre 100.
+    """
+    links = list(
+        LaboratorioAttrezzaturaProgetto.objects.filter(
+            anagrafica_attrezzatura=item
+        ).order_by("id")
+    )
+    if not links:
+        return
+    base, resto = divmod(100, len(links))
+    for i, link in enumerate(links):
+        quota = base + (1 if i < resto else 0)
+        if link.quota_proprieta != quota:
+            link.quota_proprieta = quota
+            if user is not None:
+                link.id_user_mod = user
+            link.save(update_fields=["quota_proprieta", "id_user_mod"])
+
+
 def _project_save(request, form, item):
     def save():
         obj = form.save(commit=False)
@@ -2297,6 +2303,7 @@ def _project_save(request, form, item):
         # DT_MOD nel DB e' un intero (errore nel DDL): non si valorizza
         obj.id_user_mod = request.user
         obj.save()
+        ripartisci_quote_progetti(item, request.user)
 
     return save
 
@@ -2416,6 +2423,8 @@ def laboratory_equipment_project_delete(
         link,
         _("Deleted equipment project"),
         _("Project removed successfully"),
+        # le quote si ridistribuiscono tra i progetti rimasti
+        after=lambda: ripartisci_quote_progetti(item, request.user),
     )
 
 

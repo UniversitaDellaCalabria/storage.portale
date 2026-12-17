@@ -660,6 +660,16 @@ class LaboratorioAnagraficaAttrezzature(models.Model):
         related_name="+",
     )
 
+    @property
+    def quota_assegnata(self):
+        """Somma delle quote di proprieta' dei progetti (usa il prefetch se c'e')."""
+        return sum(p.quota_proprieta or 0 for p in self.progetti.all())
+
+    @property
+    def quota_libera(self):
+        """Quota non ancora assegnata a nessun progetto (0-100)."""
+        return max(100 - self.quota_assegnata, 0)
+
     def __str__(self):
         return _by_lang(self.descrizione_it, self.descrizione_en) or ""
 

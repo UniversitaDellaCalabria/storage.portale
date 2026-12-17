@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django import forms
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MinValueValidator
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
@@ -531,9 +531,6 @@ class LaboratorioAttrezzatureForm(DateRangeValidationMixin, forms.ModelForm):
         field.queryset = LaboratorioAnagraficaUbicazioni.objects.filter(
             pk__in=location_ids
         ).order_by("edificio", "piano")
-        field.help_text = _(
-            "Only the registered locations of the laboratory can be chosen"
-        )
         if self.instance.pk:
             self.fields["rischi"].initial = list(
                 self.instance.rischi.values_list("tipo_rischio_id", flat=True)
@@ -556,41 +553,40 @@ class LaboratorioAttrezzatureForm(DateRangeValidationMixin, forms.ModelForm):
 
 
 class LaboratorioAttrezzaturaProgettoForm(forms.ModelForm):
-    """Progetto di acquisto di un'attrezzatura, con la quota di proprieta' (%)."""
+    """
+    Progetto che ha acquistato un'attrezzatura. Un'attrezzatura puo' essere
+    acquistata da piu' progetti, che ne diventano comproprietari: la quota di
+    proprieta' non si inserisce, viene ripartita in parti uguali tra i progetti
+    (vedi ripartisci_quote_progetti). Ogni progetto compare una sola volta.
+    """
 
     def __init__(self, *args, item=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.item = item
         self.fields["anagrafica_progetto"].required = True
-        quota = self.fields["quota_proprieta"]
-        quota.validators += [MinValueValidator(0), MaxValueValidator(100)]
-        quota.widget.attrs.update({"min": 0, "max": 100})
 
     def clean(self):
         cleaned_data = super().clean()
-        quota = cleaned_data.get("quota_proprieta")
-        if quota is not None and self.item is not None:
-            others = (
-                LaboratorioAttrezzaturaProgetto.objects.filter(
-                    anagrafica_attrezzatura=self.item
-                )
-                .exclude(pk=self.instance.pk)
-                .values_list("quota_proprieta", flat=True)
+        project = cleaned_data.get("anagrafica_progetto")
+        if (
+            self.item is not None
+            and project
+            and LaboratorioAttrezzaturaProgetto.objects.filter(
+                anagrafica_attrezzatura=self.item, anagrafica_progetto=project
             )
-            if quota + sum(q or 0 for q in others) > 100:
-                self.add_error(
-                    "quota_proprieta",
-                    _("The ownership shares of the equipment exceed 100%"),
-                )
+            .exclude(pk=self.instance.pk)
+            .exists()
+        ):
+            self.add_error(
+                "anagrafica_progetto",
+                _("This project is already among the owners of the equipment"),
+            )
         return cleaned_data
 
     class Meta:
         model = LaboratorioAttrezzaturaProgetto
-        fields = ["anagrafica_progetto", "quota_proprieta"]
-        labels = {
-            "anagrafica_progetto": _("Project"),
-            "quota_proprieta": _("Ownership share (%)"),
-        }
+        fields = ["anagrafica_progetto"]
+        labels = {"anagrafica_progetto": _("Project")}
 
 
 class LaboratorioAttrezzatureManutenzioniForm(forms.ModelForm):

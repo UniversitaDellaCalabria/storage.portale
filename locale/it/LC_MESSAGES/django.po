@@ -6083,3 +6083,24 @@ msgid ""
 msgstr ""
 "Persone interne o esterne, con un ruolo facoltativo. Se il ruolo di "
 "interesse non esiste, rivolgersi all'amministratore."
+
+msgid "This project is already among the owners of the equipment"
+msgstr "Questo progetto è già tra i proprietari dell'attrezzatura"
+
+msgid "Ownership shares of the projects, divided equally"
+msgstr "Quote di proprietà dei progetti, ripartite in parti uguali"
+
+msgid "The ownership share is divided equally among the projects."
+msgstr "La quota di proprietà è ripartita in parti uguali tra i progetti."
+
+msgid "Done"
+msgstr "Eseguita"
+
+msgid "Planned"
+msgstr "Prevista"
+
+msgid "Not started"
+msgstr "Non iniziato"
+
+msgid "Since"
+msgstr "Dal"

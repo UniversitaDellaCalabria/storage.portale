@@ -85,9 +85,6 @@
     <div class="alert alert-warning" role="alert">
       {% if published %}
         {% trans "There are changes to be approved: until approval the currently published version remains visible." %}
-        {% if pending.has_changes %}
-          <br /><small>{% trans "Highlighted items show the published version next to the change awaiting approval." %}</small>
-        {% endif %}
       {% else %}
         {% trans "The laboratory is not published yet: it will be visible after approval." %}
       {% endif %}
@@ -246,7 +243,6 @@
             </a>
           {% endif %}
         </div>
-        <p class="lab-section-hint">{% trans "Only one internal person, who can be the scientific director of only one laboratory. They can also be a member of the management committee." %}</p>
         {% if scientific_director %}
           <div class="lab-holder">
             <svg class="icon icon-sm icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-user"></use></svg>
@@ -283,7 +279,6 @@
             </a>
           {% endif %}
         </div>
-        <p class="lab-section-hint">{% blocktrans with size=committee_size %}{{ size }} internal members. In the same period a person can be on the committee of only one laboratory.{% endblocktrans %}</p>
         {% if committee_active != committee_size %}
           <div class="alert alert-warning" role="alert">
             {% blocktrans with size=committee_size n=committee_active %}The management committee must have {{ size }} current members: there are {{ n }} now.{% endblocktrans %}
@@ -349,7 +344,6 @@
             {% trans "Management bodies" %}
           </h3>
         </div>
-        <p class="lab-section-hint">{% trans "One internal person for each role." %}</p>
         {% for mr in management_roles %}
           <div class="lab-subsection">
             <div class="lab-section-header">
@@ -405,7 +399,6 @@
             {% trans "Technicians and researchers" %}
           </h3>
         </div>
-        <p class="lab-section-hint">{% trans "Internal or external people, more than one for each role." %}</p>
 
         <!-- Research Staff -->
         <div class="lab-subsection">
@@ -524,7 +517,6 @@
             </a>
           {% endif %}
         </div>
-        <p class="lab-section-hint">{% trans "Internal or external people, with an optional role. If the role you need does not exist, contact the administrator." %}</p>
         {% if affiliate_members or pending.affiliates_removed %}
           <div class="table-responsive">
             <table class="table table-hover lab-table">
@@ -733,74 +725,135 @@
                 </dl>
                 {% if card %}
                   <div class="lab-equipment-subs">
+                    {# --- Progetti --- #}
                     {% if card.progetti.all or can_edit %}
-                      <div class="lab-sublist">
-                        <span class="lab-sublist-title">{% trans "Projects" %}</span>
-                        <ul>
-                          {% for link in card.progetti.all %}
-                            {% with project=link.anagrafica_progetto %}
-                            <li>
-                              <span class="lab-sublist-text">
-                                <b>{{ project.nome_progetto|default:"-" }}</b>
-                                {% if link.quota_proprieta is not None %}<span class="badge lab-badge-ended">{{ link.quota_proprieta }}%</span>{% endif %}
-                                <small class="text-muted d-block">
-                                  {% if project.tipo_progetto %}{{ project.tipo_progetto }}{% endif %}{% if project.cup %} &middot; CUP {{ project.cup }}{% endif %}{% if project.laboratorio_fondo %} &middot; {{ project.laboratorio_fondo }}{% endif %}
-                                </small>
-                              </span>
-                              <span class="lab-sublist-actions">
-                                <a href="{% url 'laboratories_new:management:laboratory-equipment-project-edit' laboratory_id=laboratory.pk equipment_id=item.id data_id=link.id %}">{% if can_edit %}{% trans "Edit" %}{% else %}{% trans "View" %}{% endif %}</a>
-                                {% if can_edit %}
-                                  <a href="#" class="text-danger" data-toggle="modal" data-target="#delete_eq_project_{{ link.id }}">{% trans "Remove" %}</a>
-                                  {% url 'laboratories_new:management:laboratory-equipment-project-delete' laboratory_id=laboratory.pk equipment_id=item.id data_id=link.id as url_del_pr %}
-                                  {% trans "Do you want to delete this project?" as msg_del_pr %}
-                                  {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_eq_project_" modal_suffix=link.id message=msg_del_pr url=url_del_pr hide_warning=laboratory.visibile %}
-                                {% endif %}
-                              </span>
-                            </li>
-                            {% endwith %}
-                          {% empty %}
-                            <li class="text-muted">{% trans "No projects" %}</li>
-                          {% endfor %}
-                        </ul>
-                        {% if can_edit %}
-                          <a class="lab-sublist-add" href="{% url 'laboratories_new:management:laboratory-equipment-project-new' laboratory_id=laboratory.pk equipment_id=item.id %}">+ {% trans "Add project" %}</a>
+                      <section class="lab-subpanel">
+                        <header class="lab-subpanel-head">
+                          <h5 class="lab-subpanel-title">
+                            <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-folder"></use></svg>
+                            {% trans "Projects" %}
+                            {% if card.progetti.all %}<span class="lab-subpanel-count">{{ card.progetti.all|length }}</span>{% endif %}
+                          </h5>
+                          {% if can_edit %}
+                            <a class="lab-subpanel-add" href="{% url 'laboratories_new:management:laboratory-equipment-project-new' laboratory_id=laboratory.pk equipment_id=item.id %}" title="{% trans 'Add project' %}">
+                              <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-plus"></use></svg>
+                              <span>{% trans "Add" %}</span>
+                            </a>
+                          {% endif %}
+                        </header>
+                        {% if card.progetti.all %}
+                          {# barra delle quote: un segmento per progetto #}
+                          <div class="lab-share-bar" role="img" aria-label="{% trans 'Ownership shares of the projects, divided equally' %}" title="{% trans 'The ownership share is divided equally among the projects.' %}">
+                            {% for link in card.progetti.all %}
+                              {% if link.quota_proprieta %}
+                                <span class="lab-share-seg lab-share-{% cycle 1 2 3 4 5 6 as share_seg %}" style="width: {{ link.quota_proprieta }}%" title="{{ link.anagrafica_progetto.nome_progetto|default:'-' }}: {{ link.quota_proprieta }}%"></span>
+                              {% endif %}
+                            {% endfor %}
+                            {% resetcycle share_seg %}
+                            {% if card.quota_libera %}
+                              <span class="lab-share-seg lab-share-free" style="width: {{ card.quota_libera }}%" title="{% trans 'Not assigned' %}: {{ card.quota_libera }}%"></span>
+                            {% endif %}
+                          </div>
+                          <ul class="lab-subrows">
+                            {% for link in card.progetti.all %}
+                              {% with project=link.anagrafica_progetto %}
+                              <li class="lab-subrow">
+                                <span class="lab-share-dot lab-share-{% cycle 1 2 3 4 5 6 as share_dot %}" aria-hidden="true"></span>
+                                <div class="lab-subrow-body">
+                                  <div class="lab-subrow-main">
+                                    <span class="lab-subrow-name">{{ project.nome_progetto|default:"-" }}</span>
+                                    {% if link.quota_proprieta is not None %}<span class="lab-share-pct">{{ link.quota_proprieta }}%</span>{% endif %}
+                                  </div>
+                                  {% if project.tipo_progetto or project.cup or project.laboratorio_fondo %}
+                                    <div class="lab-subrow-meta">
+                                      {% if project.tipo_progetto %}<span>{{ project.tipo_progetto }}</span>{% endif %}
+                                      {% if project.laboratorio_fondo %}<span>{{ project.laboratorio_fondo }}</span>{% endif %}
+                                      {% if project.cup %}<span>CUP {{ project.cup }}</span>{% endif %}
+                                    </div>
+                                  {% endif %}
+                                </div>
+                                <div class="lab-subrow-actions">
+                                  <a href="{% url 'laboratories_new:management:laboratory-equipment-project-edit' laboratory_id=laboratory.pk equipment_id=item.id data_id=link.id %}" class="lab-icon-btn" title="{% if can_edit %}{% trans 'Edit' %}{% else %}{% trans 'View' %}{% endif %}" aria-label="{% if can_edit %}{% trans 'Edit' %}{% else %}{% trans 'View' %}{% endif %}">
+                                    <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#{% if can_edit %}it-pencil{% else %}it-files{% endif %}"></use></svg>
+                                  </a>
+                                  {% if can_edit %}
+                                    <a href="#" class="lab-icon-btn lab-icon-btn-danger" data-toggle="modal" data-target="#delete_eq_project_{{ link.id }}" title="{% trans 'Remove' %}" aria-label="{% trans 'Remove' %}">
+                                      <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
+                                    </a>
+                                    {% url 'laboratories_new:management:laboratory-equipment-project-delete' laboratory_id=laboratory.pk equipment_id=item.id data_id=link.id as url_del_pr %}
+                                    {% trans "Do you want to delete this project?" as msg_del_pr %}
+                                    {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_eq_project_" modal_suffix=link.id message=msg_del_pr url=url_del_pr hide_warning=laboratory.visibile %}
+                                  {% endif %}
+                                </div>
+                              </li>
+                              {% endwith %}
+                            {% endfor %}
+                            {% resetcycle share_dot %}
+                          </ul>
+                        {% else %}
+                          <p class="lab-subpanel-empty">{% trans "No projects" %}</p>
                         {% endif %}
-                      </div>
+                      </section>
                     {% endif %}
+
+                    {# --- Manutenzioni --- #}
                     {% if card.manutenzioni.all or can_edit %}
-                      <div class="lab-sublist">
-                        <span class="lab-sublist-title">{% trans "Maintenance" %}</span>
-                        <ul>
-                          {% for m in card.manutenzioni.all %}
-                            <li>
-                              <span class="lab-sublist-text">
-                                <b>{{ m.tipo_manutenzione|default:"-" }}</b>
-                                <small class="text-muted">
-                                  {% if m.data_effettiva %}{% trans "Done on" %} {{ m.data_effettiva|date:"d/m/Y" }}{% elif m.data_prevista %}{% trans "Planned for" %} {{ m.data_prevista|date:"d/m/Y" }}{% endif %}
-                                </small>
-                                {% if not m.data_effettiva and m.data_prevista and m.data_prevista < today %}<span class="badge lab-badge-risk">{% trans "Overdue" %}</span>{% endif %}
-                                {% if m.ente or m.costo is not None %}
-                                  <small class="text-muted d-block">{{ m.ente|default:"" }}{% if m.ente and m.costo is not None %} &middot; {% endif %}{% if m.costo is not None %}&euro; {{ m.costo|floatformat:"2g" }}{% endif %}</small>
-                                {% endif %}
-                              </span>
-                              <span class="lab-sublist-actions">
-                                <a href="{% url 'laboratories_new:management:laboratory-equipment-maintenance-edit' laboratory_id=laboratory.pk equipment_id=item.id data_id=m.id %}">{% if can_edit %}{% trans "Edit" %}{% else %}{% trans "View" %}{% endif %}</a>
-                                {% if can_edit %}
-                                  <a href="#" class="text-danger" data-toggle="modal" data-target="#delete_eq_maint_{{ m.id }}">{% trans "Remove" %}</a>
-                                  {% url 'laboratories_new:management:laboratory-equipment-maintenance-delete' laboratory_id=laboratory.pk equipment_id=item.id data_id=m.id as url_del_mt %}
-                                  {% trans "Do you want to delete this maintenance?" as msg_del_mt %}
-                                  {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_eq_maint_" modal_suffix=m.id message=msg_del_mt url=url_del_mt hide_warning=laboratory.visibile %}
-                                {% endif %}
-                              </span>
-                            </li>
-                          {% empty %}
-                            <li class="text-muted">{% trans "No maintenance" %}</li>
-                          {% endfor %}
-                        </ul>
-                        {% if can_edit %}
-                          <a class="lab-sublist-add" href="{% url 'laboratories_new:management:laboratory-equipment-maintenance-new' laboratory_id=laboratory.pk equipment_id=item.id %}">+ {% trans "Add maintenance" %}</a>
+                      <section class="lab-subpanel">
+                        <header class="lab-subpanel-head">
+                          <h5 class="lab-subpanel-title">
+                            <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-tool"></use></svg>
+                            {% trans "Maintenance" %}
+                            {% if card.manutenzioni.all %}<span class="lab-subpanel-count">{{ card.manutenzioni.all|length }}</span>{% endif %}
+                          </h5>
+                          {% if can_edit %}
+                            <a class="lab-subpanel-add" href="{% url 'laboratories_new:management:laboratory-equipment-maintenance-new' laboratory_id=laboratory.pk equipment_id=item.id %}" title="{% trans 'Add maintenance' %}">
+                              <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-plus"></use></svg>
+                              <span>{% trans "Add" %}</span>
+                            </a>
+                          {% endif %}
+                        </header>
+                        {% if card.manutenzioni.all %}
+                          <ul class="lab-subrows">
+                            {% for m in card.manutenzioni.all %}
+                              <li class="lab-subrow">
+                                <div class="lab-subrow-body">
+                                  <div class="lab-subrow-main">
+                                    <span class="lab-subrow-name">{{ m.tipo_manutenzione|default:"-" }}</span>
+                                    {% if m.data_effettiva %}
+                                      <span class="lab-status lab-status-done">{% trans "Done" %} {{ m.data_effettiva|date:"d/m/Y" }}</span>
+                                    {% elif m.data_prevista and m.data_prevista < today %}
+                                      <span class="lab-status lab-status-overdue">{% trans "Overdue" %} {{ m.data_prevista|date:"d/m/Y" }}</span>
+                                    {% elif m.data_prevista %}
+                                      <span class="lab-status lab-status-planned">{% trans "Planned" %} {{ m.data_prevista|date:"d/m/Y" }}</span>
+                                    {% endif %}
+                                  </div>
+                                  {% if m.ente or m.costo is not None %}
+                                    <div class="lab-subrow-meta">
+                                      {% if m.ente %}<span>{{ m.ente }}</span>{% endif %}
+                                      {% if m.costo is not None %}<span>&euro; {{ m.costo|floatformat:"2g" }}</span>{% endif %}
+                                    </div>
+                                  {% endif %}
+                                </div>
+                                <div class="lab-subrow-actions">
+                                  <a href="{% url 'laboratories_new:management:laboratory-equipment-maintenance-edit' laboratory_id=laboratory.pk equipment_id=item.id data_id=m.id %}" class="lab-icon-btn" title="{% if can_edit %}{% trans 'Edit' %}{% else %}{% trans 'View' %}{% endif %}" aria-label="{% if can_edit %}{% trans 'Edit' %}{% else %}{% trans 'View' %}{% endif %}">
+                                    <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#{% if can_edit %}it-pencil{% else %}it-files{% endif %}"></use></svg>
+                                  </a>
+                                  {% if can_edit %}
+                                    <a href="#" class="lab-icon-btn lab-icon-btn-danger" data-toggle="modal" data-target="#delete_eq_maint_{{ m.id }}" title="{% trans 'Remove' %}" aria-label="{% trans 'Remove' %}">
+                                      <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
+                                    </a>
+                                    {% url 'laboratories_new:management:laboratory-equipment-maintenance-delete' laboratory_id=laboratory.pk equipment_id=item.id data_id=m.id as url_del_mt %}
+                                    {% trans "Do you want to delete this maintenance?" as msg_del_mt %}
+                                    {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_eq_maint_" modal_suffix=m.id message=msg_del_mt url=url_del_mt hide_warning=laboratory.visibile %}
+                                  {% endif %}
+                                </div>
+                              </li>
+                            {% endfor %}
+                          </ul>
+                        {% else %}
+                          <p class="lab-subpanel-empty">{% trans "No maintenance" %}</p>
                         {% endif %}
-                      </div>
+                      </section>
                     {% endif %}
                   </div>
                 {% endif %}
@@ -842,80 +895,127 @@
           {% endif %}
         </div>
         {% if services or pending.services_removed %}
-          <div class="table-responsive">
-            <table class="table table-hover lab-table">
-              <thead>
-                <tr>
-                  <th>{% trans "Service" %}</th>
-                  <th>{% trans "S3 Trajectory" %}</th>
-                  <th>{% trans "Start Date" %}</th>
-                  <th>{% trans "End Date" %}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for service in services %}
-                  <tr{% if service.pending_state %} class="lab-row-{{ service.pending_state }}"{% endif %}>
-                    <td>
-                      {{ service.laboratorio_anagrafica_servizi.nome_servizio_it|default:"-" }}
-                      {% include "laboratories_new/blocks/pending_badge.html" with item=service %}
-                      {% if service.accreditamenti.all or can_edit %}
-                        <div class="lab-sublist">
-                          <span class="lab-sublist-title">{% trans "Accreditations" %}</span>
-                          <ul>
-                            {% for acc in service.accreditamenti.all %}
-                              <li>
-                                <span class="lab-sublist-text">
-                                  <b>{{ acc.tipo_accreditamento|default:"-" }}</b>
-                                  {% if acc.data_inizio or acc.data_scadenza %}
-                                    <small class="text-muted">{{ acc.data_inizio|date:"d/m/Y"|default:"-" }} &ndash; {{ acc.data_scadenza|date:"d/m/Y"|default:"-" }}</small>
-                                  {% endif %}
-                                  {% if acc.data_scadenza and acc.data_scadenza < today %}<span class="badge lab-badge-ended">{% trans "Expired" %}</span>{% endif %}
-                                </span>
-                                <span class="lab-sublist-actions">
-                                  <a href="{% url 'laboratories_new:management:laboratory-accreditation-edit' laboratory_id=laboratory.pk service_id=service.id data_id=acc.id %}">{% if can_edit %}{% trans "Edit" %}{% else %}{% trans "View" %}{% endif %}</a>
-                                  {% if can_edit %}
-                                    <a href="#" class="text-danger" data-toggle="modal" data-target="#delete_accreditation_{{ acc.id }}">{% trans "Remove" %}</a>
-                                    {% url 'laboratories_new:management:laboratory-accreditation-delete' laboratory_id=laboratory.pk service_id=service.id data_id=acc.id as url_del_acc %}
-                                    {% trans "Do you want to delete this accreditation?" as msg_del_acc %}
-                                    {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_accreditation_" modal_suffix=acc.id message=msg_del_acc url=url_del_acc hide_warning=laboratory.visibile %}
-                                  {% endif %}
-                                </span>
-                              </li>
-                            {% empty %}
-                              <li class="text-muted">{% trans "No accreditations" %}</li>
-                            {% endfor %}
-                          </ul>
-                          {% if can_edit %}
-                            <a class="lab-sublist-add" href="{% url 'laboratories_new:management:laboratory-accreditation-new' laboratory_id=laboratory.pk service_id=service.id %}">+ {% trans "Add accreditation" %}</a>
-                          {% endif %}
-                        </div>
+          <ul class="lab-equipment-list">
+            {% for service in services %}
+              {% with info=service.laboratorio_anagrafica_servizi %}
+              <li class="lab-equipment lab-service{% if service.pending_state %} lab-row-{{ service.pending_state }}{% endif %}">
+                <div class="lab-equipment-head">
+                  <div class="lab-equipment-title">
+                    <span class="lab-equipment-name">{{ info.nome_servizio_it|default:"-" }}</span>
+                    {% if info.nome_servizio_en %}<span class="lab-equipment-name-en" lang="en">{{ info.nome_servizio_en }}</span>{% endif %}
+                    {% spaceless %}
+                    <div class="lab-equipment-badges">
+                      {% if service.data_fine and service.data_fine < today %}
+                        <span class="badge lab-badge-ended">{% trans "Ended" %}</span>
+                      {% elif service.data_inizio and service.data_inizio > today %}
+                        <span class="badge lab-badge-upcoming">{% trans "Not started" %}</span>
+                      {% else %}
+                        <span class="badge lab-badge-safety">{% trans "Active" %}</span>
                       {% endif %}
-                    </td>
-                    <td>{{ service.traiettoria_s3.denominazione_it|default:"-" }}</td>
-                    <td>{{ service.data_inizio|date:"d/m/Y"|default:"-" }}</td>
-                    <td>{{ service.data_fine|date:"d/m/Y"|default:"-" }}</td>
-                    <td class="lab-row-actions">
-                      <a href="{% url 'laboratories_new:management:laboratory-services-edit' laboratory_id=laboratory.pk data_id=service.id %}" class="btn btn-outline-primary btn-xs">
-                        <svg class="icon icon-xs icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-pencil"></use></svg>
-                        {% if can_edit %}{% trans "Edit" %}{% else %}{% trans "View" %}{% endif %}
-                      </a>
-                      {% if can_edit %}
-                        <button type="button" class="btn btn-outline-danger btn-xs" data-toggle="modal" data-target="#delete_service_{{ service.id }}">
-                          <svg class="icon icon-xs icon-danger" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
-                          {% trans "Remove" %}
-                        </button>
-                        {% url 'laboratories_new:management:laboratory-services-delete' laboratory_id=laboratory.pk data_id=service.id as url_del_srv %}
-                        {% trans "Do you want to delete this offered service?" as msg_del_srv %}
-                        {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_service_" modal_suffix=service.id message=msg_del_srv url=url_del_srv hide_warning=laboratory.visibile %}
+                      {% if service.traiettoria_s3 %}
+                        <span class="badge lab-badge-topic" title="{% trans 'S3 Trajectory' %}">{{ service.traiettoria_s3.denominazione_it }}</span>
                       {% endif %}
-                    </td>
-                  </tr>
-                {% endfor %}
-                {% include "laboratories_new/blocks/pending_removed_rows.html" with rows=pending.services_removed colspan=5 %}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                    {% endspaceless %}
+                    {% include "laboratories_new/blocks/pending_badge.html" with item=service %}
+                  </div>
+                  <div class="lab-row-actions">
+                    <a href="{% url 'laboratories_new:management:laboratory-services-edit' laboratory_id=laboratory.pk data_id=service.id %}" class="btn btn-outline-primary btn-xs">
+                      <svg class="icon icon-xs icon-primary" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-pencil"></use></svg>
+                      {% if can_edit %}{% trans "Edit" %}{% else %}{% trans "View" %}{% endif %}
+                    </a>
+                    {% if can_edit %}
+                      <button type="button" class="btn btn-outline-danger btn-xs" data-toggle="modal" data-target="#delete_service_{{ service.id }}">
+                        <svg class="icon icon-xs icon-danger" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
+                        {% trans "Remove" %}
+                      </button>
+                      {% url 'laboratories_new:management:laboratory-services-delete' laboratory_id=laboratory.pk data_id=service.id as url_del_srv %}
+                      {% trans "Do you want to delete this offered service?" as msg_del_srv %}
+                      {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_service_" modal_suffix=service.id message=msg_del_srv url=url_del_srv hide_warning=laboratory.visibile %}
+                    {% endif %}
+                  </div>
+                </div>
+                <dl class="lab-equipment-meta">
+                  <div><dt>{% trans "Period" %}</dt><dd>{{ service.data_inizio|date:"d/m/Y"|default:"-" }} &ndash; {{ service.data_fine|date:"d/m/Y"|default:"…" }}</dd></div>
+                  {% if service.costo_interni is not None %}
+                    <div><dt>{% trans "Internal Cost" %}</dt><dd>&euro; {{ service.costo_interni|floatformat:"2g" }}</dd></div>
+                  {% endif %}
+                  {% if service.costo_esterni is not None %}
+                    <div><dt>{% trans "External Cost" %}</dt><dd>&euro; {{ service.costo_esterni|floatformat:"2g" }}</dd></div>
+                  {% endif %}
+                  {% if service.parole_chiavi %}
+                    <div class="lab-equipment-note"><dt>{% trans "Keywords" %}</dt><dd>{{ service.parole_chiavi }}</dd></div>
+                  {% endif %}
+                </dl>
+                {% if service.accreditamenti.all or can_edit %}
+                  <div class="lab-equipment-subs">
+                    <section class="lab-subpanel">
+                      <header class="lab-subpanel-head">
+                        <h5 class="lab-subpanel-title">
+                          <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-check-circle"></use></svg>
+                          {% trans "Accreditations" %}
+                          {% if service.accreditamenti.all %}<span class="lab-subpanel-count">{{ service.accreditamenti.all|length }}</span>{% endif %}
+                        </h5>
+                        {% if can_edit %}
+                          <a class="lab-subpanel-add" href="{% url 'laboratories_new:management:laboratory-accreditation-new' laboratory_id=laboratory.pk service_id=service.id %}" title="{% trans 'Add accreditation' %}">
+                            <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-plus"></use></svg>
+                            <span>{% trans "Add" %}</span>
+                          </a>
+                        {% endif %}
+                      </header>
+                      {% if service.accreditamenti.all %}
+                        <ul class="lab-subrows">
+                          {% for acc in service.accreditamenti.all %}
+                            <li class="lab-subrow">
+                              <div class="lab-subrow-body">
+                                <div class="lab-subrow-main">
+                                  <span class="lab-subrow-name">{{ acc.tipo_accreditamento.tipo|default:acc.tipo_accreditamento|default:"-" }}</span>
+                                  {% if acc.data_scadenza and acc.data_scadenza < today %}
+                                    <span class="lab-status lab-status-overdue">{% trans "Expired" %} {{ acc.data_scadenza|date:"d/m/Y" }}</span>
+                                  {% elif acc.data_scadenza %}
+                                    <span class="lab-status lab-status-done">{% trans "Valid until" %} {{ acc.data_scadenza|date:"d/m/Y" }}</span>
+                                  {% endif %}
+                                </div>
+                                {% if acc.tipo_accreditamento.ente or acc.data_inizio %}
+                                  <div class="lab-subrow-meta">
+                                    {% if acc.tipo_accreditamento.ente %}<span>{{ acc.tipo_accreditamento.ente }}</span>{% endif %}
+                                    {% if acc.data_inizio %}<span>{% trans "Since" %} {{ acc.data_inizio|date:"d/m/Y" }}</span>{% endif %}
+                                  </div>
+                                {% endif %}
+                              </div>
+                              <div class="lab-subrow-actions">
+                                <a href="{% url 'laboratories_new:management:laboratory-accreditation-edit' laboratory_id=laboratory.pk service_id=service.id data_id=acc.id %}" class="lab-icon-btn" title="{% if can_edit %}{% trans 'Edit' %}{% else %}{% trans 'View' %}{% endif %}" aria-label="{% if can_edit %}{% trans 'Edit' %}{% else %}{% trans 'View' %}{% endif %}">
+                                  <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#{% if can_edit %}it-pencil{% else %}it-files{% endif %}"></use></svg>
+                                </a>
+                                {% if can_edit %}
+                                  <a href="#" class="lab-icon-btn lab-icon-btn-danger" data-toggle="modal" data-target="#delete_accreditation_{{ acc.id }}" title="{% trans 'Remove' %}" aria-label="{% trans 'Remove' %}">
+                                    <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>
+                                  </a>
+                                  {% url 'laboratories_new:management:laboratory-accreditation-delete' laboratory_id=laboratory.pk service_id=service.id data_id=acc.id as url_del_acc %}
+                                  {% trans "Do you want to delete this accreditation?" as msg_del_acc %}
+                                  {% include "laboratories_new/blocks/confirm_modal.html" with modal_id="delete_accreditation_" modal_suffix=acc.id message=msg_del_acc url=url_del_acc hide_warning=laboratory.visibile %}
+                                {% endif %}
+                              </div>
+                            </li>
+                          {% endfor %}
+                        </ul>
+                      {% else %}
+                        <p class="lab-subpanel-empty">{% trans "No accreditations" %}</p>
+                      {% endif %}
+                    </section>
+                  </div>
+                {% endif %}
+              </li>
+              {% endwith %}
+            {% endfor %}
+            {% for row in pending.services_removed %}
+              <li class="lab-equipment lab-row-removed">
+                <span class="lab-removed-label">{{ row.label }}</span>{% if row.detail %} <small>({{ row.detail }})</small>{% endif %}
+                <span class="badge badge-danger ml-2">{% trans "Removed" %}</span>
+                <small class="text-muted ml-1">{% trans "still published until approval" %}</small>
+              </li>
+            {% endfor %}
+          </ul>
         {% else %}
           <div class="lab-empty">{% trans "No offered services" %}</div>
         {% endif %}

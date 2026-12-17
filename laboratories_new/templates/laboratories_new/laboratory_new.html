@@ -17,7 +17,6 @@
           {% include "form_template.html" with form=form %}
           <hr />
           <h4 class="h5 font-weight-semibold mb-3">{% trans "Choose one Scientific Director" %}</h4>
-          <p class="lab-section-hint">{% trans "Only one internal person, who can be the scientific director of only one laboratory. They can also be a member of the management committee." %}</p>
           <div class="mt-5">
             {% if scientific_director_form.choosen_scientific_director.errors %}
               <div class="alert alert-danger" role="alert">{{ scientific_director_form.choosen_scientific_director.errors|join:" " }}</div>
