@@ -6104,3 +6104,24 @@ msgstr "Non iniziato"
 
 msgid "Since"
 msgstr "Dal"
+
+msgid "Existing project"
+msgstr "Progetto esistente"
+
+msgid "Project name"
+msgstr "Nome del progetto"
+
+msgid "Project type"
+msgstr "Tipo di progetto"
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Save"
+msgstr "Salva"
+
+msgid "A project with this name already exists: choose it among the existing projects"
+msgstr "Esiste già un progetto con questo nome: sceglilo tra i progetti esistenti"
+
+msgid "A project with this CUP already exists: choose it among the existing projects"
+msgstr "Esiste già un progetto con questo CUP: sceglilo tra i progetti esistenti"

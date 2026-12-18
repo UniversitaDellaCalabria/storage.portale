@@ -773,9 +773,6 @@
                                   {% endif %}
                                 </div>
                                 <div class="lab-subrow-actions">
-                                  <a href="{% url 'laboratories_new:management:laboratory-equipment-project-edit' laboratory_id=laboratory.pk equipment_id=item.id data_id=link.id %}" class="lab-icon-btn" title="{% if can_edit %}{% trans 'Edit' %}{% else %}{% trans 'View' %}{% endif %}" aria-label="{% if can_edit %}{% trans 'Edit' %}{% else %}{% trans 'View' %}{% endif %}">
-                                    <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#{% if can_edit %}it-pencil{% else %}it-files{% endif %}"></use></svg>
-                                  </a>
                                   {% if can_edit %}
                                     <a href="#" class="lab-icon-btn lab-icon-btn-danger" data-toggle="modal" data-target="#delete_eq_project_{{ link.id }}" title="{% trans 'Remove' %}" aria-label="{% trans 'Remove' %}">
                                       <svg class="icon icon-xs" aria-hidden="true"><use xlink:href="{% static 'svg/sprite.svg' %}#it-delete"></use></svg>

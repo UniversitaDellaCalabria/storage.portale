@@ -11,7 +11,6 @@ from .views import (
     laboratory_equipment_maintenance_edit,
     laboratory_equipment_maintenance_new,
     laboratory_equipment_project_delete,
-    laboratory_equipment_project_edit,
     laboratory_equipment_project_new,
     laboratories,
     laboratory,
@@ -153,11 +152,6 @@ urlpatterns = [
         "laboratories_new/<int:laboratory_id>/equipment/<int:equipment_id>/projects/new/",
         laboratory_equipment_project_new,
         name="laboratory-equipment-project-new",
-    ),
-    path(
-        "laboratories_new/<int:laboratory_id>/equipment/<int:equipment_id>/projects/<int:data_id>/",
-        laboratory_equipment_project_edit,
-        name="laboratory-equipment-project-edit",
     ),
     path(
         "laboratories_new/<int:laboratory_id>/equipment/<int:equipment_id>/projects/<int:data_id>/delete/",

@@ -10,6 +10,7 @@ from generics.forms import ChoosenPersonForm
 from laboratories_new.models import (
     LaboratorioAffiliati,
     LaboratorioAnagraficaAttrezzature,
+    LaboratorioAnagraficaProgetto,
     LaboratorioAttrezzaturaProgetto,
     LaboratorioAttrezzatureManutenzioni,
     LaboratorioComitatoGestione,
@@ -574,7 +575,6 @@ class LaboratorioAttrezzaturaProgettoForm(forms.ModelForm):
             and LaboratorioAttrezzaturaProgetto.objects.filter(
                 anagrafica_attrezzatura=self.item, anagrafica_progetto=project
             )
-            .exclude(pk=self.instance.pk)
             .exists()
         ):
             self.add_error(
@@ -587,6 +587,43 @@ class LaboratorioAttrezzaturaProgettoForm(forms.ModelForm):
         model = LaboratorioAttrezzaturaProgetto
         fields = ["anagrafica_progetto"]
         labels = {"anagrafica_progetto": _("Project")}
+
+
+class LaboratorioNuovoProgettoForm(forms.ModelForm):
+    """
+    Nuovo progetto inserito dal form "Progetto" di un'attrezzatura: tipo
+    (economia, progetto di ricerca, conto terzi) obbligatorio, fondo
+    facoltativo. Nome e CUP non possono ripetersi: se il progetto esiste gia'
+    va scelto tra quelli esistenti.
+    """
+
+    prefix = "new"
+
+    def clean_nome_progetto(self):
+        nome = self.cleaned_data["nome_progetto"].strip()
+        if LaboratorioAnagraficaProgetto.objects.filter(nome_progetto__iexact=nome).exists():
+            raise forms.ValidationError(
+                _("A project with this name already exists: choose it among the existing projects")
+            )
+        return nome
+
+    def clean_cup(self):
+        cup = (self.cleaned_data.get("cup") or "").strip()
+        if cup and LaboratorioAnagraficaProgetto.objects.filter(cup__iexact=cup).exists():
+            raise forms.ValidationError(
+                _("A project with this CUP already exists: choose it among the existing projects")
+            )
+        return cup or None
+
+    class Meta:
+        model = LaboratorioAnagraficaProgetto
+        fields = ["nome_progetto", "cup", "tipo_progetto", "laboratorio_fondo"]
+        labels = {
+            "nome_progetto": _("Project name"),
+            "cup": "CUP",
+            "tipo_progetto": _("Project type"),
+            "laboratorio_fondo": _("Fund"),
+        }
 
 
 class LaboratorioAttrezzatureManutenzioniForm(forms.ModelForm):

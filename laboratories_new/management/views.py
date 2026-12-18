@@ -77,6 +77,7 @@ from .forms import (
     LaboratorioAltriDipartimentiForm,
     LaboratorioAnagraficaAttrezzatureForm,
     LaboratorioAttrezzaturaProgettoForm,
+    LaboratorioNuovoProgettoForm,
     LaboratorioAttrezzatureForm,
     LaboratorioAffiliatoForm,
     LaboratorioAttrezzatureManutenzioniForm,
@@ -2296,9 +2297,25 @@ def ripartisci_quote_progetti(item, user=None):
             link.save(update_fields=["quota_proprieta", "id_user_mod"])
 
 
-def _project_save(request, form, item):
+PROJECT_MODE_NEW = "new"
+
+
+def _project_save(request, form, item, new_project_form=None):
+    """
+    Collega il progetto all'attrezzatura e ridistribuisce le quote. Con
+    new_project_form il progetto viene prima creato in anagrafica.
+    """
+
     def save():
-        obj = form.save(commit=False)
+        obj = form.instance
+        if new_project_form is not None:
+            project = new_project_form.save(commit=False)
+            project.dt_mod = datetime.date.today()
+            project.id_user_mod = request.user
+            project.save()
+            obj.anagrafica_progetto = project
+        else:
+            obj = form.save(commit=False)
         obj.anagrafica_attrezzatura = item
         # DT_MOD nel DB e' un intero (errore nel DDL): non si valorizza
         obj.id_user_mod = request.user
@@ -2306,6 +2323,56 @@ def _project_save(request, form, item):
         ripartisci_quote_progetti(item, request.user)
 
     return save
+
+
+def _equipment_project_form_page(
+    request, laboratory, item, *, url, my_offices, is_validator, log_msg, success_msg
+):
+    """
+    Pagina "Progetto" di un'attrezzatura: si collega un progetto esistente
+    oppure se ne inserisce uno nuovo (scheda "Nuovo progetto"). I progetti
+    e i collegamenti non si modificano da qui: un collegamento si toglie e
+    se ne aggiunge un altro.
+    """
+    form = LaboratorioAttrezzaturaProgettoForm(item=item)
+    new_form = LaboratorioNuovoProgettoForm()
+    mode = "existing"
+    if request.POST:
+        mode = request.POST.get("project_mode") or "existing"
+        if mode == PROJECT_MODE_NEW:
+            new_form = LaboratorioNuovoProgettoForm(data=request.POST)
+            response = _save_sub_item(
+                request, laboratory, (new_form,),
+                _project_save(request, form, item, new_project_form=new_form),
+                log_msg, success_msg,
+            )
+        else:
+            form = LaboratorioAttrezzaturaProgettoForm(item=item, data=request.POST)
+            response = _save_sub_item(
+                request, laboratory, (form,),
+                _project_save(request, form, item),
+                log_msg, success_msg,
+            )
+        if response:
+            return response
+
+    return _sub_item_page(
+        request,
+        laboratory,
+        forms=(form,),
+        label=_("Project"),
+        url=url,
+        edit=False,
+        my_offices=my_offices,
+        is_validator=is_validator,
+        template="laboratories_new/laboratory_equipment_project.html",
+        extra={
+            "subtitle": str(item),
+            "form": form,
+            "new_form": new_form,
+            "project_mode": mode,
+        },
+    )
 
 
 @login_required
@@ -2316,86 +2383,19 @@ def laboratory_equipment_project_new(
     request, laboratory_id, equipment_id, laboratory=None, my_offices=None, is_validator=False
 ):
     item = _equipment_item(laboratory, equipment_id)
-    form = LaboratorioAttrezzaturaProgettoForm(item=item)
-    if request.POST:
-        form = LaboratorioAttrezzaturaProgettoForm(item=item, data=request.POST)
-        response = _save_sub_item(
-            request,
-            laboratory,
-            (form,),
-            _project_save(request, form, item),
-            _("Added equipment project"),
-            _("Project added successfully"),
-        )
-        if response:
-            return response
-
-    return _sub_item_page(
+    return _equipment_project_form_page(
         request,
         laboratory,
-        forms=(form,),
-        label=_("Project"),
+        item,
         url=_url(
             "laboratory-equipment-project-new",
             laboratory_id=laboratory_id,
             equipment_id=equipment_id,
         ),
-        edit=False,
         my_offices=my_offices,
         is_validator=is_validator,
-        extra={"subtitle": str(item)},
-    )
-
-
-@login_required
-@can_manage_laboratories
-@can_view_laboratories
-def laboratory_equipment_project_edit(
-    request,
-    laboratory_id,
-    equipment_id,
-    data_id,
-    laboratory=None,
-    my_offices=None,
-    is_validator=False,
-):
-    item = _equipment_item(laboratory, equipment_id)
-    link = get_object_or_404(
-        LaboratorioAttrezzaturaProgetto, pk=data_id, anagrafica_attrezzatura=item
-    )
-    form = LaboratorioAttrezzaturaProgettoForm(instance=link, item=item)
-    if request.POST:
-        if not _can_write(request, laboratory, my_offices):
-            return custom_message(request, _("Permission denied"))
-        form = LaboratorioAttrezzaturaProgettoForm(
-            instance=link, item=item, data=request.POST
-        )
-        response = _save_sub_item(
-            request,
-            laboratory,
-            (form,),
-            _project_save(request, form, item),
-            _("Edited equipment project"),
-            _("Project edited successfully"),
-        )
-        if response:
-            return response
-
-    return _sub_item_page(
-        request,
-        laboratory,
-        forms=(form,),
-        label=_("Project"),
-        url=_url(
-            "laboratory-equipment-project-edit",
-            laboratory_id=laboratory_id,
-            equipment_id=equipment_id,
-            data_id=data_id,
-        ),
-        edit=True,
-        my_offices=my_offices,
-        is_validator=is_validator,
-        extra={"subtitle": str(item)},
+        log_msg=_("Added equipment project"),
+        success_msg=_("Project added successfully"),
     )
 
 

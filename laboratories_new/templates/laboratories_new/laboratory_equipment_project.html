@@ -1,0 +1,59 @@
+{% extends "storage_crud_base.html" %}
+
+{% load i18n %}
+{% load static %}
+
+{# Progetto di un'attrezzatura: progetto esistente oppure nuovo progetto #}
+{% block centered_container %}
+  {% include "laboratories_new/blocks/styles.html" %}
+  <h2 class="lab-page-title mb-4">
+    {% if edit|default:False %}{% trans "Edit " %}{% else %}{% trans "New " %}{% endif %}{{ item_label }}{% trans " for " %}{{ laboratory.nome_laboratorio }}
+  </h2>
+  {% if subtitle %}<p class="lab-page-subtitle">{{ subtitle }}</p>{% endif %}
+  <div class="card-wrapper card-space">
+    <div class="card card-bg no-after">
+      <div class="card-body">
+        {% include "laboratories_new/blocks/pending_row_alert.html" with pending_row=pending_row %}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</div>
+        {% endif %}
+        {% if new_form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">{{ new_form.non_field_errors|join:" " }}</div>
+        {% endif %}
+        <form method="post" novalidate>
+          <input type="hidden" name="project_mode" id="project_mode" value="{{ project_mode }}">
+          <nav>
+            <div class="nav nav-tabs" role="tablist">
+              <a class="nav-item nav-link {% if project_mode != 'new' %}active{% endif %}" id="project-existing-tab" data-toggle="tab" href="#project-existing" role="tab" aria-controls="project-existing" aria-selected="{% if project_mode != 'new' %}true{% else %}false{% endif %}" data-mode="existing">
+                {% trans "Existing project" %}
+              </a>
+              <a class="nav-item nav-link {% if project_mode == 'new' %}active{% endif %}" id="project-new-tab" data-toggle="tab" href="#project-new" role="tab" aria-controls="project-new" aria-selected="{% if project_mode == 'new' %}true{% else %}false{% endif %}" data-mode="new">
+                {% trans "New project" %}
+              </a>
+            </div>
+          </nav>
+          <div class="tab-content">
+            <div class="tab-pane p-4 fade {% if project_mode != 'new' %}show active{% endif %}" id="project-existing" role="tabpanel" aria-labelledby="project-existing-tab">
+              {% include "form_template.html" with form=form %}
+            </div>
+            <div class="tab-pane p-4 fade {% if project_mode == 'new' %}show active{% endif %}" id="project-new" role="tabpanel" aria-labelledby="project-new-tab">
+              {% include "form_template.html" with form=new_form %}
+            </div>
+          </div>
+          {% if user_roles.superuser or user_roles.operator %}
+            <hr />
+            {% include "laboratories_new/form_submit_warning.html" with active=laboratory.visibile %}
+          {% endif %}
+        </form>
+      </div>
+    </div>
+  </div>
+  <script>
+    // la scheda attiva decide cosa salvare: progetto esistente o nuovo
+    document.querySelectorAll('[data-mode]').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        document.getElementById('project_mode').value = tab.dataset.mode;
+      });
+    });
+  </script>
+{% endblock centered_container %}
